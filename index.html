@@ -1,0 +1,2141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#0f1a14">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Gorilla Baseplate</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: playful jungle-gym toy, friendly and bright, never spooky
+   IDEA: a chunky toy-box label for a gorilla playground
+   PICTURE: the live 3D baseplate itself fills the screen behind the start card
+   COLOUR and TYPE: leaf green #2f9e5b, banana yellow #ffd23f, deep canopy #0f1a14; Lilita One + Nunito
+   LAYOUT: full-screen canvas, one centred start card, slim HUD on phone */
+:root{color-scheme:dark;--leaf:#2f9e5b;--leaf2:#43c476;--banana:#ffd23f;--canopy:#0f1a14;--ink:#f4fff7;--dim:#b9d6c4}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--canopy);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<style>
+#start{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:radial-gradient(120% 90% at 50% 0%,rgba(15,26,20,.35),rgba(15,26,20,.88));z-index:5;overflow:auto}
+.card{width:min(560px,100%);background:#13251b;border:3px solid var(--leaf);border-radius:22px;padding:22px 22px 18px;box-shadow:0 18px 50px rgba(0,0,0,.45)}
+.card h1{font:400 clamp(34px,7vw,50px)/1.05 "Lilita One",Nunito,sans-serif;margin:0 0 4px;color:var(--banana);letter-spacing:.5px;text-wrap:balance}
+.card p{margin:0 0 14px;color:var(--dim)}
+.modes{display:grid;gap:10px}
+.btn{font:800 17px/1.2 Nunito,sans-serif;border:0;border-radius:14px;padding:14px 16px;min-height:52px;background:var(--leaf);color:#fff;text-align:left;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.btn small{font-weight:600;opacity:.85;font-size:13px}
+.btn.vr{background:var(--banana);color:#2a2100}
+.btn.alt{background:#24402f}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.note{font-size:13px;color:var(--dim);margin-top:12px}
+.note b{color:var(--ink)}
+details{margin-top:10px;font-size:14px;color:var(--dim)}
+details summary{cursor:pointer;color:var(--ink);font-weight:800}
+details ul{padding-left:18px;margin:6px 0}
+#overlay{position:fixed;inset:0;pointer-events:none;z-index:4}
+#touch{position:absolute;inset:0;pointer-events:auto;display:none;touch-action:none}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:rgba(15,26,20,.9);border:2px solid var(--leaf2);padding:10px 16px;border-radius:14px;font-weight:800;z-index:6;display:none;max-width:90vw;text-align:center}
+/* Cardboard-style chrome */
+.cb{position:absolute;pointer-events:auto;display:none;z-index:2}
+#cbLine{left:50%;top:0;bottom:0;width:4px;margin-left:-2px;background:#fff;opacity:.9;pointer-events:none}
+#cbGear,#cbBack{width:52px;height:52px;border:0;border-radius:50%;background:rgba(0,0,0,.35);display:grid;place-items:center;cursor:pointer;padding:0}
+#cbGear{left:50%;bottom:10px;margin-left:-26px}
+#cbBack{left:12px;top:max(12px,env(safe-area-inset-top))}
+#cbGear svg,#cbBack svg{width:30px;height:30px;fill:#fff}
+#cbGear:focus-visible,#cbBack:focus-visible{outline:3px solid #ffd23f}
+#cbSheet,#cbPlace{position:absolute;inset:0;display:none;place-items:center;background:rgba(15,26,20,.94);pointer-events:auto;z-index:3;padding:16px}
+#cbPlace .in,#cbSheet .in{max-width:460px;text-align:center}
+#cbPlace h2,#cbSheet h2{font:400 32px/1.1 "Lilita One",Nunito,sans-serif;color:var(--banana);margin:10px 0 6px}
+#cbPlace p{color:var(--dim);margin:0 0 16px}
+.vrsvg{width:min(260px,60vw);height:auto;animation:slidein 2.4s ease-in-out infinite}
+@keyframes slidein{0%,15%{transform:translateY(-22px)}60%,100%{transform:translateY(0)}}
+.opts{display:grid;gap:8px;margin:12px 0}
+.opts .btn{justify-content:center}
+.opts .btn.sel{background:var(--banana);color:#2a2100}
+#hint{position:fixed;bottom:12px;left:0;right:0;text-align:center;font:700 13px Nunito;color:rgba(255,255,255,.75);pointer-events:none;z-index:3;display:none;text-shadow:0 1px 3px #000}
+#loading{position:fixed;inset:0;display:grid;place-items:center;font:400 28px "Lilita One",Nunito;color:var(--banana);background:var(--canopy);z-index:9}
+</style>
+<div id="loading">Loading the baseplate…</div>
+<div id="start">
+  <div class="card">
+    <h1>Gorilla Baseplate</h1>
+    <p>A fan-made arm-locomotion hangout game for phone VR. Put your phone in a VR viewer — the back camera tracks your real hands, so you move by swinging your arms. No enemies, nothing scary.</p>
+    <div class="modes">
+      <button class="btn vr" id="bPlay">Play <small>phone VR + hand tracking</small></button>
+    </div>
+    <details open>
+      <summary>How to play</summary>
+      <ul>
+        <li><b>Set up:</b> tap Play, allow the camera and motion sensors, then slide the phone into your viewer. The back camera must not be covered.</li>
+        <li><b>Move:</b> hold your hands out in front of you. Push them down to plant them on the ground, sweep them back to move, and lift them fast to jump. Slap walls to climb.</li>
+        <li><b>Look:</b> just turn your head.</li>
+        <li><b>Menu:</b> look down at your feet and tap the screen (or the viewer's button). Look at a menu button and tap to press it.</li>
+        <li><b>No hands in view?</b> Hold the screen to push off toward where you're looking.</li>
+      </ul>
+    </details>
+    <div class="note" id="envNote"></div>
+  </div>
+</div>
+<div id="overlay">
+<div id="touch"></div>
+<div id="cbLine" class="cb"></div>
+<button id="cbBack" class="cb" aria-label="Exit to start screen"><svg viewBox="0 0 24 24"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/></svg></button>
+<button id="cbGear" class="cb" aria-label="Viewer settings"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7 7 0 0 0-1.7-1L15 3h-4l-.4 2.8a7 7 0 0 0-1.7 1l-2.5-1-2 3.5L4.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7 7 0 0 0 1.7 1L9 21h4l.4-2.8a7 7 0 0 0 1.7-1l2.5 1 2-3.5zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/></svg></button>
+<div id="cbPlace"><div class="in">
+  <svg class="vrsvg" viewBox="0 0 260 150" aria-hidden="true">
+    <rect x="20" y="40" width="220" height="100" rx="26" fill="#8a6a44"/><rect x="20" y="40" width="220" height="100" rx="26" fill="none" stroke="#5e4529" stroke-width="4"/>
+    <circle cx="85" cy="92" r="26" fill="#2b2118"/><circle cx="175" cy="92" r="26" fill="#2b2118"/>
+    <path d="M118 140 q12-26 24 0" fill="#5e4529"/>
+    <g class="ph"><rect x="34" y="6" width="192" height="40" rx="8" fill="#13251b" stroke="#43c476" stroke-width="3"/><rect x="128" y="10" width="4" height="32" fill="#fff"/></g>
+  </svg>
+  <h2>Hand tracking check</h2>
+  <p>Hold the phone like you'll wear it and put your hands out in front of it. You should see colored lines on your fingers.</p>
+  <canvas id="cbCam" width="320" height="240" style="width:min(320px,70vw);border-radius:14px;border:3px solid #43c476;display:block;margin:0 auto 8px"></canvas>
+  <p id="cbStatus" style="color:#f4fff7;font-weight:800;min-height:1.5em">Starting camera…</p>
+  <div class="opts">
+    <button class="btn vr" id="cbReady" style="justify-content:center">Looks good — I'm putting it in my viewer</button>
+    <button class="btn alt" id="cbRetry" style="justify-content:center">Allow camera / restart hand tracking</button>
+  </div>
+  <p style="font-size:13px">Then slide the phone in: screen facing the lenses, white line in the middle. Make sure the viewer has a hole for the back camera, or open its front flap.</p>
+</div></div>
+<div id="cbSheet"><div class="in">
+  <h2>Viewer settings</h2>
+  <div class="opts" id="cbOpts"></div>
+  <button class="btn" id="cbDone" style="margin:0 auto">Done</button>
+</div></div>
+<div id="hint"></div>
+<div id="toast"></div>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script type="module">
+import * as THREE from 'three';
+import { Sky } from 'three/addons/objects/Sky.js';
+
+// =====================================================================
+//  Gorilla Baseplate — fan game inspired by Gorilla Tag (not affiliated)
+//  Single-file WebXR game: three.js rendering, custom arm-locomotion
+//  physics, procedural gorilla hands, VR menu, cosmetics, tutorial,
+//  PeerJS rooms + WebRTC voice chat.
+// =====================================================================
+
+const V3 = THREE.Vector3, Q = THREE.Quaternion;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const damp = (k, dt) => 1 - Math.exp(-k * dt);
+const $ = id => document.getElementById(id);
+const UP = new V3(0, 1, 0);
+
+// ------------------------------------------------------------------ config
+const CFG = {
+  baseplate: 1000,
+  spawn: new V3(0, 0, 0),
+  tutorial: new V3(400, 0, 0),
+  killY: -40,
+  headR: 0.2, bodyDrop: 0.3,
+  handR: 0.055, maxArm: 0.95, unstick: 0.3,
+  airDrag: 0.05, groundFriction: 5, historyN: 5,
+  phoneEye: 0.5,
+  startBananas: 500, secPerBanana: 12, tutorialReward: 250,
+  maxPlayers: 10,
+  peerPrefix: 'gorillabaseplate-v1-',
+};
+
+// ------------------------------------------------------------------ save
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+};
+function autoQuality() {
+  const mem = navigator.deviceMemory || 4, cores = navigator.hardwareConcurrency || 4;
+  if (mem <= 3 || cores <= 4) return 0;
+  if (mem <= 6) return 1;
+  return 2;
+}
+const DEFAULT_SETTINGS = {
+  jumpMul: 1.15, maxJump: 6.5, gravity: 1, armReach: 1,
+  turnMode: 1, snapAngle: 45, smoothTurn: 120, haptics: true, controllersOnly: false,
+  quality: -1, shadows: true, showFps: false,
+  volume: 0.8, voiceVolume: 1, micMuted: false,
+  useGyro: true, ipd: 0.064, touchSens: 1, viewer: 1,
+  camHands: true, camGain: 1.3, camDrop: 0.3, camFov: 65, camPreview: true,
+};
+const settings = Object.assign({}, DEFAULT_SETTINGS, store.get('gb_settings', {}));
+if (settings.quality < 0) settings.quality = autoQuality();
+const save = Object.assign({
+  name: 'GORILLA' + Math.floor(100 + Math.random() * 900),
+  bananas: CFG.startBananas, owned: [], hat: '', face: '', neck: '', fur: 0, hand: 0, tutorialDone: false,
+}, store.get('gb_save', {}));
+const saveSettings = () => { store.set('gb_settings', settings); events.emit('settings'); };
+const saveData = () => { store.set('gb_save', save); events.emit('save'); };
+
+const events = {
+  m: {},
+  on(n, f) { (this.m[n] = this.m[n] || []).push(f); },
+  emit(n, a) { (this.m[n] || []).forEach(f => { try { f(a); } catch (e) { console.error(e); } }); },
+};
+
+let menu = null; // the floating VR menu, created after the world
+
+function toast(msg, ms = 2600) {
+  const t = $('toast'); t.textContent = msg; t.style.display = 'block';
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.style.display = 'none', ms);
+  if (menu) menu.flash(msg);
+}
+
+// ------------------------------------------------------------------ audio (all sounds generated, all friendly)
+const sfx = {
+  ctx: null, master: null,
+  init() {
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    try {
+      this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      this.master = this.ctx.createGain(); this.master.gain.value = settings.volume;
+      this.master.connect(this.ctx.destination);
+      const len = this.ctx.sampleRate * 0.25, b = this.ctx.createBuffer(1, len, this.ctx.sampleRate), d = b.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+      this.noise = b;
+    } catch (e) { this.ctx = null; }
+  },
+  setVolume(v) { if (this.master) this.master.gain.value = v; },
+  tap(strength = 0.5, pitch = 1) {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime;
+    const n = c.createBufferSource(); n.buffer = this.noise; n.playbackRate.value = 0.6 + pitch * 0.5;
+    const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500 + 900 * pitch;
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25 * strength + 0.02, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+    n.connect(f); f.connect(g); g.connect(this.master); n.start(t); n.stop(t + 0.25);
+    const o = c.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(140 * pitch, t); o.frequency.exponentialRampToValueAtTime(70, t + 0.12);
+    const og = c.createGain(); og.gain.setValueAtTime(0.18 * strength, t); og.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+    o.connect(og); og.connect(this.master); o.start(t); o.stop(t + 0.16);
+  },
+  tone(freqs, dur = 0.09, type = 'triangle', vol = 0.12) {
+    if (!this.ctx) return;
+    const c = this.ctx; let t = c.currentTime;
+    for (const f of freqs) {
+      const o = c.createOscillator(); o.type = type; o.frequency.value = f;
+      const g = c.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur * 1.6);
+      o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur * 1.7); t += dur;
+    }
+  },
+  click() { this.tone([880], 0.04, 'sine', 0.08); },
+  back() { this.tone([520], 0.05, 'sine', 0.07); },
+  buy() { this.tone([660, 880, 1320], 0.08); },
+  nope() { this.tone([300, 240], 0.07, 'sine', 0.08); },
+  done() { this.tone([523, 659, 784, 1047], 0.1); },
+};
+
+// ------------------------------------------------------------------ renderer & scene
+const canvas = $('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: settings.quality > 0, powerPreference: 'high-performance' });
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.85;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.xr.enabled = false; // phone VR is rendered as our own split-screen stereo
+renderer.xr.setReferenceSpaceType('local-floor');
+
+const scene = new THREE.Scene();
+const dolly = new THREE.Group();          // the player's play-space origin; locomotion moves this
+scene.add(dolly);
+const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.03, 900);
+dolly.add(camera);
+const stereo = new THREE.StereoCamera();
+
+// sky + light
+const sky = new Sky(); sky.scale.setScalar(800); scene.add(sky);
+const sunDir = new V3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(48), THREE.MathUtils.degToRad(210));
+{
+  const u = sky.material.uniforms;
+  u.turbidity.value = 3.5; u.rayleigh.value = 1.4; u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.8;
+  u.sunPosition.value.copy(sunDir);
+}
+const hemi = new THREE.HemisphereLight(0xcfe6ff, 0x5b5a52, 0.9); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff1dc, 2.4);
+sun.castShadow = true; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
+scene.add(sun); scene.add(sun.target);
+scene.fog = new THREE.Fog(0xb8cde0, 120, 360);
+
+function applyGraphics() {
+  const q = settings.quality, dpr = window.devicePixelRatio || 1;
+  renderer.setPixelRatio(q === 0 ? Math.min(dpr, 1) * 0.8 : q === 1 ? Math.min(dpr, 1.5) : Math.min(dpr, 2));
+  const sz = q === 0 ? 512 : q === 1 ? 1024 : 2048;
+  if (sun.shadow.mapSize.x !== sz) { sun.shadow.mapSize.set(sz, sz); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+  const ext = q === 2 ? 28 : 18;
+  Object.assign(sun.shadow.camera, { left: -ext, right: ext, top: ext, bottom: -ext, near: 1, far: 120 });
+  sun.shadow.camera.updateProjectionMatrix();
+  const wantShadows = settings.shadows;
+  if (renderer.shadowMap.enabled !== wantShadows) {
+    renderer.shadowMap.enabled = wantShadows;
+    scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => m.needsUpdate = true); });
+  }
+  sun.castShadow = wantShadows;
+  scene.fog.far = q === 0 ? 220 : q === 1 ? 320 : 420;
+  scene.fog.near = scene.fog.far * 0.35;
+  try { renderer.xr.setFoveation(q === 0 ? 1 : q === 1 ? 0.5 : 0); } catch (e) {}
+  resize();
+}
+function resize() {
+  if (renderer.xr.isPresenting) return;
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight, false);
+}
+addEventListener('resize', resize);
+
+// ------------------------------------------------------------------ textures
+function gridTexture() {
+  const s = 512, c = document.createElement('canvas'); c.width = c.height = s;
+  const g = c.getContext('2d');
+  g.fillStyle = '#8d9590'; g.fillRect(0, 0, s, s);
+  // subtle concrete speckle
+  for (let i = 0; i < 9000; i++) {
+    const v = 120 + Math.random() * 40 | 0;
+    g.fillStyle = `rgba(${v},${v + 6},${v + 2},0.18)`;
+    g.fillRect(Math.random() * s, Math.random() * s, 2, 2);
+  }
+  g.strokeStyle = 'rgba(40,50,44,0.55)'; g.lineWidth = 4; g.strokeRect(2, 2, s - 4, s - 4);
+  g.strokeStyle = 'rgba(40,50,44,0.22)'; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(s / 2, 0); g.lineTo(s / 2, s); g.moveTo(0, s / 2); g.lineTo(s, s / 2); g.stroke();
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  return t;
+}
+function furTexture() {
+  const s = 256, c = document.createElement('canvas'); c.width = c.height = s;
+  const g = c.getContext('2d');
+  g.fillStyle = '#808080'; g.fillRect(0, 0, s, s);
+  for (let i = 0; i < 2600; i++) {
+    const x = Math.random() * s, y = Math.random() * s, l = 4 + Math.random() * 9, a = -1.2 + Math.random() * 0.5;
+    const v = 90 + Math.random() * 90 | 0;
+    g.strokeStyle = `rgba(${v},${v},${v},0.55)`; g.lineWidth = 1 + Math.random();
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 2);
+  return t;
+}
+const FUR_TEX = furTexture();
+
+const matCache = new Map();
+function mat(color, rough = 0.85, metal = 0, opts = {}) {
+  const key = color + '|' + rough + '|' + metal + '|' + JSON.stringify(opts);
+  if (matCache.has(key)) return matCache.get(key);
+  const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: rough, metalness: metal }, opts));
+  matCache.set(key, m); return m;
+}
+function furMat(color) {
+  const key = 'fur|' + color;
+  if (matCache.has(key)) return matCache.get(key);
+  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.95, metalness: 0, bumpMap: FUR_TEX, bumpScale: 0.6, map: FUR_TEX });
+  m.color.multiplyScalar(1.6);
+  matCache.set(key, m); return m;
+}
+
+// ------------------------------------------------------------------ world + collision
+const colliders = [];     // axis-aligned boxes {min:V3,max:V3}
+const toys = [];          // physics balls {mesh,pos,vel,r,start}
+function addBox(center, size, color, opts = {}) {
+  const geo = new THREE.BoxGeometry(size.x, size.y, size.z);
+  const m = new THREE.Mesh(geo, opts.material || mat(color, 0.8));
+  m.position.copy(center); m.castShadow = true; m.receiveShadow = true; scene.add(m);
+  const half = size.clone().multiplyScalar(0.5);
+  if (!opts.noCollide) colliders.push({ min: center.clone().sub(half), max: center.clone().add(half), mesh: m });
+  return m;
+}
+function inBaseplate(x, z) { const h = CFG.baseplate / 2; return Math.abs(x) <= h && Math.abs(z) <= h; }
+
+// closest surface push-out for a sphere; returns {n, depth} or null
+const _cp = new V3();
+function sphereHit(p, r, ignoreGround = false) {
+  let best = null;
+  if (!ignoreGround && inBaseplate(p.x, p.z) && p.y < r && p.y > -2) best = { n: new V3(0, 1, 0), depth: r - p.y };
+  for (const c of colliders) {
+    if (p.x < c.min.x - r || p.x > c.max.x + r || p.y < c.min.y - r || p.y > c.max.y + r || p.z < c.min.z - r || p.z > c.max.z + r) continue;
+    _cp.set(clamp(p.x, c.min.x, c.max.x), clamp(p.y, c.min.y, c.max.y), clamp(p.z, c.min.z, c.max.z));
+    let n = new V3().subVectors(p, _cp); let d = n.length(), depth;
+    if (d > 1e-6) { if (d >= r) continue; n.divideScalar(d); depth = r - d; }
+    else { // centre inside the box: push out along the shallowest face
+      const dx1 = p.x - c.min.x, dx2 = c.max.x - p.x, dy1 = p.y - c.min.y, dy2 = c.max.y - p.y, dz1 = p.z - c.min.z, dz2 = c.max.z - p.z;
+      const m = Math.min(dx1, dx2, dy1, dy2, dz1, dz2);
+      n = m === dx1 ? new V3(-1, 0, 0) : m === dx2 ? new V3(1, 0, 0) : m === dy1 ? new V3(0, -1, 0) : m === dy2 ? new V3(0, 1, 0) : m === dz1 ? new V3(0, 0, -1) : new V3(0, 0, 1);
+      depth = m + r;
+    }
+    if (!best || depth > best.depth) best = { n, depth };
+  }
+  return best;
+}
+
+function buildWorld() {
+  // giant flat baseplate (2 m thick slab, top at y = 0)
+  const tex = gridTexture(); tex.repeat.set(CFG.baseplate / 4, CFG.baseplate / 4);
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(CFG.baseplate, 2, CFG.baseplate),
+    [mat('#7d847f', 0.95), mat('#7d847f', 0.95), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.92 }), mat('#7d847f'), mat('#6f7671', 0.95), mat('#6f7671', 0.95)]);
+  plate.position.y = -1; plate.receiveShadow = true; scene.add(plate);
+  // spawn marker (decal only, no collision, keeps the plate empty)
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.6, 1.75, 64), new THREE.MeshBasicMaterial({ color: 0x43c476, transparent: true, opacity: 0.55 }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.005; scene.add(ring);
+}
+
+// =====================================================================
+//  Gorilla hands, arms, body and cosmetics (all procedural geometry)
+// =====================================================================
+const COLORS = [
+  { n: 'Classic Brown', c: '#4a3426', p: 0 }, { n: 'Midnight', c: '#22201f', p: 0 },
+  { n: 'Silverback', c: '#605c58', p: 0 }, { n: 'Ginger', c: '#9a5a2c', p: 0 },
+  { n: 'Cherry', c: '#b3262e', p: 150 }, { n: 'Tangerine', c: '#e0731f', p: 150 },
+  { n: 'Banana', c: '#e8c22a', p: 150 }, { n: 'Lime', c: '#7cc43a', p: 200 },
+  { n: 'Jungle', c: '#2f8a4a', p: 200 }, { n: 'Lagoon', c: '#1fa0a0', p: 200 },
+  { n: 'Ocean', c: '#2a5fd1', p: 250 }, { n: 'Grape', c: '#7a3fc4', p: 250 },
+  { n: 'Bubblegum', c: '#e46aa8', p: 250 }, { n: 'Snow', c: '#e8eaec', p: 300 },
+];
+const SKIN = '#2a2321', FACE = '#3a302b', NAIL = '#5d524c';
+
+const geoCache = new Map();
+function cgeo(key, make) { if (!geoCache.has(key)) geoCache.set(key, make()); return geoCache.get(key); }
+function mesh(geo, material, cast = true) { const m = new THREE.Mesh(geo, material); m.castShadow = cast; m.receiveShadow = false; return m; }
+const sphereGeo = cgeo('sph', () => new THREE.SphereGeometry(1, 20, 14));
+const sphereLo = cgeo('sphlo', () => new THREE.SphereGeometry(1, 12, 8));
+function blob(material, sx, sy, sz, x = 0, y = 0, z = 0, lo = false) {
+  const m = mesh(lo ? sphereLo : sphereGeo, material); m.scale.set(sx, sy, sz); m.position.set(x, y, z); return m;
+}
+// capsule whose base is at the origin and which points down -Z
+function segGeo(r, len) {
+  return cgeo(`seg${r}_${len}`, () => {
+    const g = new THREE.CapsuleGeometry(r, Math.max(0.001, len - r), 4, 10);
+    g.rotateX(-Math.PI / 2); g.translate(0, 0, -len / 2); return g;
+  });
+}
+const limbGeo = cgeo('limb', () => { const g = new THREE.CylinderGeometry(0.04, 0.048, 1, 12, 1); g.translate(0, 0.5, 0); return g; });
+
+// ------------------------------------------------------------------ hand
+// Hand space: origin = palm centre, fingers point -Z, back of hand +Y, palm faces -Y.
+class GorillaHand {
+  constructor(isLeft) {
+    this.isLeft = isLeft;
+    this.root = new THREE.Group();
+    this.curl = [0.2, 0.25, 0.25, 0.25];   // thumb, index, middle, ring (smoothed)
+    this.target = [0.2, 0.25, 0.25, 0.25];
+    const side = isLeft ? 1 : -1;            // thumb side (+X for left hand when palm faces down)
+    this.furParts = [];
+    const fur = furMat(COLORS[0].c), skin = mat(SKIN, 0.7), nail = mat(NAIL, 0.35);
+    const addFur = m => { this.furParts.push(m); return m; };
+    // palm: furry back, leathery pad
+    this.root.add(addFur(blob(fur, 0.047, 0.024, 0.052, 0, 0.004, 0)));
+    this.root.add(blob(skin, 0.043, 0.014, 0.048, 0, -0.011, 0));
+    // wrist cuff of fur
+    const cuff = addFur(blob(fur, 0.04, 0.034, 0.045, 0, 0.002, 0.045)); this.root.add(cuff);
+    // three thick fingers
+    this.fingers = [];
+    const xs = [0.023 * side, 0, -0.023 * side];
+    const lens = [[0.036, 0.027, 0.021], [0.038, 0.028, 0.022], [0.034, 0.026, 0.02]];
+    for (let f = 0; f < 3; f++) {
+      let parent = this.root; const joints = [];
+      const base = new THREE.Group(); base.position.set(xs[f], 0.002, -0.042); base.rotation.y = -xs[f] * 2.2;
+      parent.add(base); parent = base;
+      for (let s = 0; s < 3; s++) {
+        const j = new THREE.Group(); if (s > 0) j.position.z = -lens[f][s - 1];
+        parent.add(j); joints.push(j);
+        const r = [0.0125, 0.0115, 0.0105][s];
+        j.add(mesh(segGeo(r, lens[f][s]), skin, s === 0));
+        if (s === 0) j.add(addFur(blob(fur, 0.016, 0.011, 0.02, 0, 0.006, -0.012, true)));   // furry knuckle
+        if (s === 2) j.add(blob(nail, 0.008, 0.004, 0.009, 0, r * 0.75, -lens[f][2] + 0.008, true));
+        parent = j;
+      }
+      if (f === 0) { this.tip = new THREE.Object3D(); this.tip.position.z = -lens[0][2]; joints[2].add(this.tip); }
+      this.fingers.push(joints);
+    }
+    // thumb
+    const tb = new THREE.Group(); tb.position.set(0.04 * side, -0.006, -0.004);
+    tb.rotation.set(-0.25, -0.85 * side, 0.5 * side); this.root.add(tb);
+    const t1 = new THREE.Group(); tb.add(t1); t1.add(mesh(segGeo(0.0125, 0.032), skin));
+    t1.add(addFur(blob(fur, 0.015, 0.012, 0.018, 0, 0.005, -0.01, true)));
+    const t2 = new THREE.Group(); t2.position.z = -0.032; t1.add(t2); t2.add(mesh(segGeo(0.0115, 0.025), skin, false));
+    t2.add(blob(nail, 0.008, 0.004, 0.009, 0, 0.009, -0.017, true));
+    this.thumb = [t1, t2];
+    // wrist "watch" button on the left hand opens the menu
+    if (isLeft) {
+      this.watch = new THREE.Group(); this.watch.position.set(0, 0.04, 0.05);
+      const face = mesh(cgeo('watch', () => new THREE.CylinderGeometry(0.018, 0.018, 0.01, 24)), mat('#43c476', 0.4, 0, { emissive: '#1d7a43', emissiveIntensity: 0.6 }), false);
+      this.watch.add(face);
+      this.watch.add(mesh(cgeo('watchb', () => new THREE.CylinderGeometry(0.022, 0.022, 0.006, 24)), mat('#ffd23f', 0.5), false));
+      this.root.add(this.watch);
+      this.watchFace = face;
+    }
+  }
+  setFur(colorIdx) {
+    const m = furMat(COLORS[colorIdx % COLORS.length].c);
+    for (const p of this.furParts) p.material = m;
+  }
+  setTarget(thumb, index, middle, ring) { this.target[0] = thumb; this.target[1] = index; this.target[2] = middle; this.target[3] = ring; }
+  update(dt, touching) {
+    const k = damp(touching ? 30 : 18, dt);
+    for (let i = 0; i < 4; i++) {
+      const t = touching ? Math.min(this.target[i], 0.08) : this.target[i];   // splay flat on contact
+      this.curl[i] = lerp(this.curl[i], t, k);
+    }
+    const angs = [1.25, 1.45, 1.0];
+    for (let f = 0; f < 3; f++) {
+      const c = this.curl[f + 1];
+      for (let s = 0; s < 3; s++) this.fingers[f][s].rotation.x = -c * angs[s] + (touching && s === 0 ? 0.12 : 0);
+    }
+    const tc = this.curl[0];
+    this.thumb[0].rotation.x = -tc * 0.9; this.thumb[0].rotation.y = (this.isLeft ? 1 : -1) * tc * 0.5;
+    this.thumb[1].rotation.x = -tc * 1.1;
+  }
+}
+
+// ------------------------------------------------------------------ arm (two-bone IK, visual)
+class GorillaArm {
+  constructor(parent) {
+    const fur = furMat(COLORS[0].c);
+    this.upper = mesh(limbGeo, fur); this.fore = mesh(limbGeo, fur);
+    this.elbow = blob(fur, 0.05, 0.05, 0.05);
+    parent.add(this.upper, this.fore, this.elbow);
+  }
+  setFur(i) { const m = furMat(COLORS[i % COLORS.length].c); this.upper.material = this.fore.material = this.elbow.material = m; }
+  set visible(v) { this.upper.visible = this.fore.visible = this.elbow.visible = v; }
+  update(shoulder, wrist, pole) {
+    const L = 0.34, d = shoulder.distanceTo(wrist);
+    const mid = new V3().addVectors(shoulder, wrist).multiplyScalar(0.5);
+    const h = Math.sqrt(Math.max(0, L * L - (d / 2) * (d / 2)));
+    const axis = new V3().subVectors(wrist, shoulder).normalize();
+    const bend = pole.clone().sub(axis.clone().multiplyScalar(pole.dot(axis))).normalize();
+    const elbow = mid.add(bend.multiplyScalar(h));
+    setLimb(this.upper, shoulder, elbow); setLimb(this.fore, elbow, wrist); this.elbow.position.copy(elbow);
+  }
+}
+const _ld = new V3();
+function setLimb(m, a, b) {
+  _ld.subVectors(b, a); const len = _ld.length() || 0.001;
+  m.position.copy(a); m.scale.set(1, len, 1); m.quaternion.setFromUnitVectors(UP, _ld.divideScalar(len));
+}
+
+// ------------------------------------------------------------------ cosmetics
+const CAT = [
+  // hats
+  { id: 'party', name: 'Party Hat', slot: 'hat', price: 100 },
+  { id: 'tophat', name: 'Top Hat', slot: 'hat', price: 250 },
+  { id: 'cap', name: 'Ball Cap', slot: 'hat', price: 120 },
+  { id: 'beanie', name: 'Cozy Beanie', slot: 'hat', price: 150 },
+  { id: 'propeller', name: 'Propeller Cap', slot: 'hat', price: 300 },
+  { id: 'crown', name: 'Banana Crown', slot: 'hat', price: 600 },
+  { id: 'chef', name: 'Chef Hat', slot: 'hat', price: 200 },
+  { id: 'cowboy', name: 'Cowboy Hat', slot: 'hat', price: 280 },
+  { id: 'halo', name: 'Halo', slot: 'hat', price: 450 },
+  { id: 'bunny', name: 'Bunny Ears', slot: 'hat', price: 220 },
+  { id: 'flowers', name: 'Flower Crown', slot: 'hat', price: 260 },
+  { id: 'viking', name: 'Viking Helm', slot: 'hat', price: 400 },
+  // face
+  { id: 'shades', name: 'Sunglasses', slot: 'face', price: 150 },
+  { id: 'specs', name: 'Round Specs', slot: 'face', price: 120 },
+  { id: 'stache', name: 'Mustache', slot: 'face', price: 100 },
+  { id: 'nose', name: 'Clown Nose', slot: 'face', price: 80 },
+  { id: 'goggles', name: 'Swim Goggles', slot: 'face', price: 180 },
+  // neck
+  { id: 'bowtie', name: 'Bow Tie', slot: 'neck', price: 120 },
+  { id: 'scarf', name: 'Striped Scarf', slot: 'neck', price: 160 },
+  { id: 'chain', name: 'Gold Chain', slot: 'neck', price: 350 },
+  { id: 'bandana', name: 'Bandana', slot: 'neck', price: 140 },
+  { id: 'medal', name: 'Champ Medal', slot: 'neck', price: 300 },
+];
+const catById = id => CAT.find(c => c.id === id);
+const cyl = (rt, rb, h, seg = 24, open = false) => cgeo(`cyl${rt}_${rb}_${h}_${seg}_${open}`, () => new THREE.CylinderGeometry(rt, rb, h, seg, 1, open));
+const cone = (r, h) => cgeo(`cone${r}_${h}`, () => new THREE.ConeGeometry(r, h, 24));
+const torus = (r, t) => cgeo(`tor${r}_${t}`, () => new THREE.TorusGeometry(r, t, 10, 36));
+const halfSphere = r => cgeo(`hs${r}`, () => new THREE.SphereGeometry(r, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2));
+const box = (x, y, z) => cgeo(`box${x}_${y}_${z}`, () => new THREE.BoxGeometry(x, y, z));
+function at(m, x, y, z, rx = 0, ry = 0, rz = 0) { m.position.set(x, y, z); m.rotation.set(rx, ry, rz); return m; }
+
+function buildCosmetic(id) {
+  const g = new THREE.Group();
+  const M = (c, r = 0.6, me = 0, o) => mat(c, r, me, o);
+  switch (id) {
+    case 'party':
+      g.add(at(mesh(cone(0.075, 0.2), M('#ff5fa2', 0.5)), 0, 0.09, 0, 0, 0, 0.12));
+      g.add(at(blob(M('#ffd23f', 0.6), 0.025, 0.025, 0.025), 0.012, 0.195, 0)); break;
+    case 'tophat':
+      g.add(at(mesh(cyl(0.135, 0.135, 0.012), M('#151515', 0.4)), 0, 0.005, 0));
+      g.add(at(mesh(cyl(0.088, 0.092, 0.16), M('#151515', 0.4)), 0, 0.085, 0));
+      g.add(at(mesh(cyl(0.094, 0.094, 0.028), M('#b3262e', 0.5)), 0, 0.025, 0)); break;
+    case 'cap':
+      g.add(at(mesh(halfSphere(0.16), M('#2a5fd1', 0.7)), 0, -0.05, 0));
+      g.add(at(mesh(box(0.18, 0.012, 0.12), M('#2a5fd1', 0.7)), 0, -0.04, -0.17, 0.12, 0, 0));
+      g.add(at(blob(M('#ffffff'), 0.015, 0.008, 0.015), 0, 0.11, 0)); break;
+    case 'beanie':
+      g.add(at(mesh(halfSphere(0.168), M('#e0731f', 0.95)), 0, -0.06, 0));
+      g.add(at(mesh(cyl(0.17, 0.17, 0.04), M('#c45f14', 0.95)), 0, -0.05, 0));
+      g.add(at(blob(M('#fff4e0', 0.95), 0.04, 0.04, 0.04), 0, 0.115, 0)); break;
+    case 'propeller': {
+      g.add(at(mesh(halfSphere(0.16), M('#e8c22a', 0.6)), 0, -0.05, 0));
+      g.add(at(mesh(cyl(0.006, 0.006, 0.06), M('#333', 0.4)), 0, 0.13, 0));
+      const p = new THREE.Group(); p.position.y = 0.16;
+      p.add(at(mesh(box(0.2, 0.006, 0.035), M('#e83a3a', 0.5)), 0, 0, 0, 0, 0, 0.15));
+      p.add(at(mesh(box(0.035, 0.006, 0.2), M('#2a5fd1', 0.5)), 0, 0, 0, 0.15, 0, 0));
+      p.userData.spin = 12; g.add(p); break;
+    }
+    case 'crown':
+      g.add(at(mesh(cyl(0.1, 0.105, 0.07, 24, true), M('#f2c230', 0.25, 0.8, { side: THREE.DoubleSide })), 0, 0.03, 0));
+      for (let i = 0; i < 7; i++) {
+        const a = i / 7 * Math.PI * 2;
+        g.add(at(mesh(cone(0.02, 0.06), M('#f2c230', 0.25, 0.8)), Math.sin(a) * 0.1, 0.09, Math.cos(a) * 0.1));
+        g.add(at(blob(M(i % 2 ? '#e8384f' : '#36b37e', 0.2), 0.012, 0.012, 0.012), Math.sin(a) * 0.106, 0.035, Math.cos(a) * 0.106));
+      } break;
+    case 'chef':
+      g.add(at(mesh(cyl(0.1, 0.095, 0.12), M('#f7f7f2', 0.9)), 0, 0.05, 0));
+      for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; g.add(at(blob(M('#f7f7f2', 0.9), 0.06, 0.05, 0.06), Math.sin(a) * 0.055, 0.13, Math.cos(a) * 0.055)); }
+      g.add(at(blob(M('#f7f7f2', 0.9), 0.07, 0.06, 0.07), 0, 0.15, 0)); break;
+    case 'cowboy':
+      g.add(at(mesh(cyl(0.23, 0.23, 0.012), M('#8a5a32', 0.8)), 0, 0.0, 0));
+      g.add(at(mesh(cyl(0.1, 0.115, 0.12), M('#8a5a32', 0.8)), 0, 0.06, 0));
+      g.add(at(mesh(cyl(0.117, 0.117, 0.022), M('#3b2616', 0.6)), 0, 0.015, 0)); break;
+    case 'halo':
+      g.add(at(mesh(torus(0.11, 0.013), M('#ffe27a', 0.3, 0.2, { emissive: '#ffd23f', emissiveIntensity: 1.4 }), false), 0, 0.13, 0, Math.PI / 2, 0, 0)); break;
+    case 'bunny':
+      for (const s of [-1, 1]) {
+        g.add(at(blob(M('#f4f0ee', 0.9), 0.035, 0.11, 0.022), 0.06 * s, 0.1, 0, 0, 0, -0.2 * s));
+        g.add(at(blob(M('#f3a6c4', 0.9), 0.02, 0.08, 0.01), 0.062 * s, 0.1, -0.016, 0, 0, -0.2 * s));
+      } break;
+    case 'flowers':
+      for (let i = 0; i < 10; i++) {
+        const a = i / 10 * Math.PI * 2, cols = ['#ff7eb6', '#ffd23f', '#ffffff', '#a98bff', '#ff8c5a'];
+        g.add(at(blob(M(cols[i % 5], 0.7), 0.026, 0.018, 0.026), Math.sin(a) * 0.14, -0.005, Math.cos(a) * 0.14));
+        g.add(at(blob(M('#3c9a4a', 0.8), 0.018, 0.006, 0.01), Math.sin(a + 0.3) * 0.15, -0.012, Math.cos(a + 0.3) * 0.15));
+      } break;
+    case 'viking':
+      g.add(at(mesh(halfSphere(0.168), M('#9aa3ab', 0.35, 0.7)), 0, -0.06, 0));
+      g.add(at(mesh(cyl(0.17, 0.17, 0.03), M('#7a5230', 0.7)), 0, -0.045, 0));
+      for (const s of [-1, 1]) g.add(at(mesh(cone(0.028, 0.13), M('#f2ead8', 0.6)), 0.17 * s, 0.03, 0, 0, 0, -0.9 * s)); break;
+    // face (origin at front of face, -Z outward)
+    case 'shades':
+      for (const s of [-1, 1]) g.add(at(mesh(box(0.06, 0.034, 0.01), M('#101010', 0.1, 0.3)), 0.045 * s, 0.02, 0));
+      g.add(at(mesh(box(0.035, 0.008, 0.008), M('#101010', 0.2)), 0, 0.03, 0));
+      for (const s of [-1, 1]) g.add(at(mesh(box(0.006, 0.008, 0.12), M('#101010', 0.2)), 0.077 * s, 0.03, 0.06)); break;
+    case 'specs':
+      for (const s of [-1, 1]) g.add(at(mesh(torus(0.026, 0.004), M('#7a4a20', 0.4)), 0.045 * s, 0.02, 0));
+      g.add(at(mesh(box(0.035, 0.005, 0.005), M('#7a4a20', 0.4)), 0, 0.026, 0)); break;
+    case 'stache':
+      for (const s of [-1, 1]) g.add(at(blob(M('#2b1a10', 0.9), 0.045, 0.014, 0.014), 0.035 * s, -0.06, 0.015, 0, 0, 0.35 * s)); break;
+    case 'nose':
+      g.add(at(blob(M('#ff2b2b', 0.25), 0.032, 0.032, 0.032), 0, -0.035, 0.0)); break;
+    case 'goggles':
+      for (const s of [-1, 1]) g.add(at(mesh(cyl(0.03, 0.03, 0.02), M('#1fa0a0', 0.15, 0, { transparent: true, opacity: 0.75 })), 0.045 * s, 0.02, 0, Math.PI / 2, 0, 0));
+      g.add(at(mesh(torus(0.15, 0.008), M('#1b6f8f', 0.6)), 0, 0.02, 0.13, Math.PI / 2, 0, 0)); break;
+    // neck (origin at the top of the chest)
+    case 'bowtie':
+      for (const s of [-1, 1]) g.add(at(mesh(cone(0.03, 0.06), M('#b3262e', 0.5)), 0.03 * s, 0, -0.15, 0, 0, Math.PI / 2 * s));
+      g.add(at(blob(M('#8a1c22', 0.5), 0.016, 0.016, 0.016), 0, 0, -0.152)); break;
+    case 'scarf':
+      g.add(at(mesh(torus(0.13, 0.035), M('#e8384f', 0.95)), 0, 0, -0.02, Math.PI / 2, 0, 0));
+      g.add(at(mesh(box(0.06, 0.16, 0.025), M('#ffffff', 0.95)), 0.06, -0.09, -0.14, 0.1, 0, 0.1)); break;
+    case 'chain':
+      g.add(at(mesh(torus(0.13, 0.008), M('#f2c230', 0.2, 0.9)), 0, -0.03, -0.03, Math.PI / 2 - 0.35, 0, 0));
+      g.add(at(mesh(cyl(0.03, 0.03, 0.008), M('#f2c230', 0.2, 0.9)), 0, -0.1, -0.16, Math.PI / 2, 0, 0)); break;
+    case 'bandana':
+      g.add(at(mesh(cone(0.11, 0.12), M('#1fa0a0', 0.9)), 0, -0.05, -0.12, Math.PI, 0, 0));
+      g.add(at(mesh(torus(0.12, 0.02), M('#1fa0a0', 0.9)), 0, 0.01, -0.02, Math.PI / 2, 0, 0)); break;
+    case 'medal':
+      g.add(at(mesh(box(0.03, 0.14, 0.005), M('#2a5fd1', 0.8)), 0, -0.06, -0.16, -0.15, 0, 0));
+      g.add(at(mesh(cyl(0.035, 0.035, 0.008), M('#f2c230', 0.2, 0.9)), 0, -0.14, -0.17, Math.PI / 2, 0, 0)); break;
+  }
+  g.traverse(o => { if (o.isMesh) o.castShadow = false; });
+  return g;
+}
+
+// ------------------------------------------------------------------ full gorilla body (other players + preview)
+class GorillaBody {
+  constructor() {
+    this.root = new THREE.Group();
+    this.head = new THREE.Group(); this.torso = new THREE.Group();
+    this.root.add(this.torso, this.head);
+    const fur = furMat(COLORS[0].c), face = mat(FACE, 0.75), dark = mat('#141212', 0.6), white = mat('#f4f4f0', 0.3);
+    this.fur = [];
+    const F = m => { this.fur.push(m); return m; };
+    this.head.add(F(blob(fur, 0.16, 0.155, 0.16)));
+    this.head.add(F(blob(fur, 0.12, 0.06, 0.12, 0, 0.11, 0.01)));          // crest
+    this.head.add(blob(face, 0.12, 0.1, 0.06, 0, 0.0, -0.115));             // face plate
+    this.head.add(blob(face, 0.095, 0.07, 0.07, 0, -0.06, -0.12));          // muzzle
+    this.head.add(blob(dark, 0.11, 0.022, 0.03, 0, 0.045, -0.14));          // brow ridge
+    for (const s of [-1, 1]) {
+      this.head.add(blob(white, 0.022, 0.022, 0.014, 0.045 * s, 0.018, -0.158, true));
+      this.head.add(blob(dark, 0.012, 0.012, 0.006, 0.045 * s, 0.018, -0.17, true));
+      this.head.add(blob(dark, 0.011, 0.007, 0.006, 0.018 * s, -0.045, -0.187, true));
+      this.head.add(blob(face, 0.03, 0.04, 0.02, 0.155 * s, 0.0, 0.0, true));
+    }
+    this.mouth = blob(dark, 0.04, 0.006, 0.01, 0, -0.095, -0.18, true); this.head.add(this.mouth);
+    this.torso.add(F(blob(fur, 0.22, 0.27, 0.19, 0, -0.34, 0.02)));
+    this.torso.add(blob(face, 0.15, 0.18, 0.06, 0, -0.36, -0.13));
+    this.hatAnchor = new THREE.Group(); this.hatAnchor.position.set(0, 0.135, 0); this.head.add(this.hatAnchor);
+    this.faceAnchor = new THREE.Group(); this.faceAnchor.position.set(0, 0.0, -0.165); this.head.add(this.faceAnchor);
+    this.neckAnchor = new THREE.Group(); this.neckAnchor.position.set(0, -0.14, 0.02); this.torso.add(this.neckAnchor);
+    this.items = {};
+  }
+  setLook(look) {
+    const m = furMat(COLORS[(look.fur | 0) % COLORS.length].c);
+    for (const p of this.fur) p.material = m;
+    for (const [slot, anchor] of [['hat', this.hatAnchor], ['face', this.faceAnchor], ['neck', this.neckAnchor]]) {
+      const id = look[slot] || '';
+      if (this.items[slot] && this.items[slot].userData.id === id) continue;
+      if (this.items[slot]) anchor.remove(this.items[slot]);
+      this.items[slot] = null;
+      if (id && catById(id)) { const o = buildCosmetic(id); o.userData.id = id; anchor.add(o); this.items[slot] = o; }
+    }
+  }
+  animate(dt, talk = 0) {
+    for (const k in this.items) this.items[k] && this.items[k].traverse(o => { if (o.userData.spin) o.rotation.y += o.userData.spin * dt; });
+    this.mouth.scale.y = 0.006 + talk * 0.025;
+  }
+}
+
+// =====================================================================
+//  Player: input (WebXR controllers / hand tracking / touch / gyro /
+//  gamepad) and Gorilla-Tag-style arm locomotion physics
+// =====================================================================
+const player = {
+  mode: 'none',                       // 'none' | 'play' (phone VR + hand tracking)
+  headLocal: { pos: new V3(0, CFG.phoneEye, 0), quat: new Q() },
+  vel: new V3(), history: [], lastHead: null, grounded: false, airTime: 0,
+  hands: [0, 1].map(i => ({
+    left: i === 0, local: { pos: new V3(), quat: new Q() }, valid: false,
+    phys: new V3(), touching: false, normal: new V3(0, 1, 0), lastTap: 0,
+    target: [0.2, 0.25, 0.25, 0.25], src: null, tracked: false,
+    visual: null, arm: null, worldQuat: new Q(), tipWorld: new V3(),
+  })),
+  anyTouching() { return this.hands[0].touching || this.hands[1].touching; },
+};
+const tmpA = new V3(), tmpB = new V3(), tmpQ = new Q();
+
+function createPlayerVisuals() {
+  for (const h of player.hands) {
+    h.visual = new GorillaHand(h.left); scene.add(h.visual.root);
+    h.arm = new GorillaArm(scene);
+    h.visual.root.visible = false; h.arm.visible = false;
+  }
+  applyLookToSelf();
+}
+function applyLookToSelf() {
+  for (const h of player.hands) { h.visual.setFur(save.hand); h.arm.setFur(save.fur); }
+}
+events.on('save', applyLookToSelf);
+
+function headWorld(out = new V3()) { return dolly.localToWorld(out.copy(player.headLocal.pos)); }
+function headYawWorld() {
+  const f = new V3(0, 0, -1).applyQuaternion(player.headLocal.quat).applyQuaternion(dolly.quaternion);
+  return Math.atan2(-f.x, -f.z);
+}
+function yawBasis(yaw) {
+  return { fwd: new V3(-Math.sin(yaw), 0, -Math.cos(yaw)), right: new V3(Math.cos(yaw), 0, -Math.sin(yaw)) };
+}
+
+function teleport(pos, yaw = 0) {
+  const localYaw = (() => { const f = new V3(0, 0, -1).applyQuaternion(player.headLocal.quat); return Math.atan2(-f.x, -f.z); })();
+  dolly.rotation.set(0, yaw - localYaw, 0); dolly.updateMatrixWorld();
+  const headOff = player.headLocal.pos.clone().applyQuaternion(dolly.quaternion);
+  const target = pos.clone().add(new V3(0, CFG.headR + CFG.bodyDrop + 0.03, 0));
+  dolly.position.copy(target).sub(headOff); dolly.updateMatrixWorld();
+  player.vel.set(0, 0, 0); player.history.length = 0; player.lastHead = headWorld();
+  for (const h of player.hands) { h.touching = false; h.phys.copy(handTargetWorld(h)); }
+}
+function respawn() { teleport(CFG.spawn, 0); sfx.back(); }
+function recenter() {
+  phone.recenter();
+  toast('Recentered');
+}
+
+function handTargetWorld(h, out = new V3()) {
+  if (!h.valid) { // hang loosely beside the body when there's no tracking
+    const hw = headWorld(tmpA), b = yawBasis(headYawWorld());
+    return out.copy(hw).addScaledVector(b.right, h.left ? -0.25 : 0.25).add(new V3(0, -0.35, 0)).addScaledVector(b.fwd, 0.15);
+  }
+  dolly.localToWorld(out.copy(h.local.pos));
+  const hw = headWorld(tmpA);
+  out.sub(hw).multiplyScalar(settings.armReach);
+  const max = CFG.maxArm * Math.max(1, settings.armReach);
+  if (out.length() > max) out.setLength(max);
+  return out.add(hw);
+}
+
+// ------------------------------------------------------------------ physics
+function bodyCollide(p) {
+  let grounded = false;
+  for (let it = 0; it < 3; it++) {
+    let any = false;
+    for (const off of [0, -CFG.bodyDrop]) {
+      tmpB.set(p.x, p.y + off, p.z);
+      const hit = sphereHit(tmpB, CFG.headR);
+      if (hit) {
+        any = true; p.addScaledVector(hit.n, hit.depth);
+        const vn = player.vel.dot(hit.n); if (vn < 0) player.vel.addScaledVector(hit.n, -vn);
+        if (hit.n.y > 0.6) grounded = true;
+      }
+    }
+    // body nudges toys
+    for (const t of toys) {
+      for (const off of [0, -CFG.bodyDrop]) {
+        tmpB.set(p.x, p.y + off, p.z);
+        const d = t.pos.distanceTo(tmpB), m = CFG.headR + t.r;
+        if (d < m && d > 1e-4) { const n = t.pos.clone().sub(tmpB).divideScalar(d); t.pos.addScaledVector(n, m - d); t.vel.addScaledVector(n, 1.5); }
+      }
+    }
+    if (!any) break;
+  }
+  return grounded;
+}
+function resolveBody(from, to) {
+  const d = to.clone().sub(from), dist = d.length();
+  const steps = Math.min(30, Math.max(1, Math.ceil(dist / 0.08)));
+  const p = from.clone(); let grounded = false;
+  for (let i = 0; i < steps; i++) { p.addScaledVector(d, 1 / steps); if (bodyCollide(p)) grounded = true; }
+  player.grounded = grounded;
+  return p;
+}
+function sweepHand(h, from, to, dt) {
+  const d = to.clone().sub(from), dist = d.length();
+  const steps = Math.min(24, Math.max(1, Math.ceil(dist / (CFG.handR * 0.5))));
+  const p = new V3();
+  for (let i = 1; i <= steps; i++) {
+    p.copy(from).addScaledVector(d, i / steps);
+    // toys get pushed instead of being stood on
+    for (const t of toys) {
+      const td = t.pos.distanceTo(p), m = CFG.handR + t.r;
+      if (td < m && td > 1e-4) {
+        const n = t.pos.clone().sub(p).divideScalar(td);
+        t.pos.addScaledVector(n, m - td);
+        const hv = d.clone().divideScalar(Math.max(dt, 1e-3));
+        t.vel.addScaledVector(hv, 0.9).addScaledVector(n, 0.8);
+        if (performance.now() - t.lastHit > 120) { t.lastHit = performance.now(); sfx.tap(0.4, 1.6); }
+      }
+    }
+    const hit = sphereHit(p, CFG.handR);
+    if (hit) {
+      h.phys.copy(p).addScaledVector(hit.n, hit.depth + 0.001);
+      h.touching = true; h.normal.copy(hit.n);
+      const speed = dist / Math.max(dt, 1e-3);
+      onHandContact(h, speed);
+      return;
+    }
+  }
+  h.phys.copy(to);
+}
+function onHandContact(h, speed) {
+  const now = performance.now();
+  if (now - h.lastTap < 90 || speed < 0.25) return;
+  h.lastTap = now;
+  const s = clamp(speed / 3, 0.15, 1);
+  sfx.tap(s, 0.8 + Math.random() * 0.4);
+  if (settings.haptics && h.src && h.src.gamepad && h.src.gamepad.hapticActuators && h.src.gamepad.hapticActuators[0]) {
+    try { h.src.gamepad.hapticActuators[0].pulse(0.15 + s * 0.5, 25 + s * 30); } catch (e) {}
+  } else if (settings.haptics && navigator.vibrate && s > 0.3) { try { navigator.vibrate(12); } catch (e) {} }
+  events.emit('handContact', { h, speed });
+}
+
+function stepLocomotion(dt) {
+  dt = Math.min(dt, 0.05);
+  const head = headWorld(new V3());
+  if (!player.lastHead) player.lastHead = head.clone();
+  const wasTouching = player.anyTouching();
+  const targets = player.hands.map(h => handTargetWorld(h, new V3()));
+
+  // 1) hands already on a surface: release them, or let them drag the body
+  const delta = new V3(); let n = 0;
+  player.hands.forEach((h, i) => {
+    if (!h.touching) return;
+    const d = targets[i].clone().sub(h.phys);
+    if (!h.valid || d.dot(h.normal) > 0.003 || d.length() > CFG.unstick) { h.touching = false; return; }
+    delta.add(h.phys.clone().sub(targets[i])); n++;
+  });
+  let move;
+  if (n > 0) { move = delta.divideScalar(n); player.vel.set(0, 0, 0); }
+  else {
+    player.vel.y -= 9.81 * settings.gravity * dt;
+    player.vel.multiplyScalar(1 - CFG.airDrag * dt);
+    move = player.vel.clone().multiplyScalar(dt);
+  }
+  // 2) move the body (capsule from head down) with collide-and-slide
+  const resolved = resolveBody(player.lastHead, head.clone().add(move));
+  const offset = resolved.clone().sub(head);
+  dolly.position.add(offset); dolly.updateMatrixWorld();
+  player.lastHead.copy(resolved);
+  if (player.grounded && n === 0) { const f = Math.exp(-CFG.groundFriction * dt); player.vel.x *= f; player.vel.z *= f; }
+
+  // 3) free hands follow their targets until they hit something
+  player.hands.forEach((h, i) => {
+    if (h.touching) return;
+    const to = targets[i].add(offset);
+    sweepHand(h, h.phys, to, dt);
+  });
+
+  // 4) let go of everything = fling with the momentum of the last few frames
+  const touching = player.anyTouching();
+  if (touching) {
+    player.history.push(offset.clone().divideScalar(Math.max(dt, 1e-3)));
+    if (player.history.length > CFG.historyN) player.history.shift();
+    player.airTime = 0;
+  } else {
+    if (wasTouching && player.history.length) {
+      const avg = new V3(); player.history.forEach(v => avg.add(v)); avg.divideScalar(player.history.length);
+      avg.multiplyScalar(settings.jumpMul);
+      if (avg.length() > settings.maxJump) avg.setLength(settings.maxJump);
+      if (avg.length() > 0.6) { player.vel.copy(avg); events.emit('jump', avg.length()); }
+    }
+    player.history.length = 0;
+    if (!player.grounded) player.airTime += dt;
+  }
+  if (player.lastHead.y < CFG.killY) { toast('Whoops! Respawning'); respawn(); }
+}
+
+// ------------------------------------------------------------------ visuals for own hands & arms
+function updateSelfVisuals(dt) {
+  const head = headWorld(new V3()), yaw = headYawWorld(), b = yawBasis(yaw);
+  for (const h of player.hands) {
+    h.worldQuat.copy(dolly.quaternion).multiply(h.local.quat);
+    h.visual.root.position.copy(h.phys);
+    h.visual.root.quaternion.copy(h.worldQuat);
+    h.visual.setTarget(...h.target);
+    h.visual.update(dt, h.touching);
+    h.visual.root.updateMatrixWorld(true);
+    h.visual.tip.getWorldPosition(h.tipWorld);
+    const side = h.left ? -1 : 1;
+    const shoulder = head.clone().addScaledVector(b.right, 0.17 * side).add(new V3(0, -0.3, 0)).addScaledVector(b.fwd, -0.05);
+    const wrist = new V3(0, 0, 0.05).applyQuaternion(h.worldQuat).add(h.phys);
+    const pole = new V3(0, -0.6, 0).addScaledVector(b.right, 0.5 * side).addScaledVector(b.fwd, -0.4).normalize();
+    h.arm.update(shoulder, wrist, pole);
+    h.arm.visible = player.mode !== 'none';
+    h.visual.root.visible = player.mode !== 'none';
+  }
+}
+
+function rotatePlayer(angle) {
+  const pivot = headWorld();
+  dolly.position.sub(pivot).applyAxisAngle(UP, angle).add(pivot);
+  dolly.rotation.y += angle; dolly.updateMatrixWorld();
+  player.vel.applyAxisAngle(UP, angle);
+}
+
+// ------------------------------------------------------------------ phone input (touch, gyro, gamepad, mouse)
+const phone = {
+  ptrs: new Map(), stroke: [0, 0], dx: [0, 0], lookYaw: 0, lookPitch: 0,
+  gyro: null, gyroYawOffset: 0, holdBoth: 0, holdT: 0, padTurnReady: true, padBtns: {},
+  init() {
+    const layer = $('touch');
+    layer.addEventListener('pointerdown', e => this.down(e));
+    layer.addEventListener('pointermove', e => this.move(e));
+    layer.addEventListener('pointerup', e => this.up(e));
+    layer.addEventListener('pointercancel', e => this.up(e));
+    addEventListener('deviceorientation', e => { if (e.alpha !== null) this.gyro = { a: e.alpha, b: e.beta, g: e.gamma }; });
+    addEventListener('keydown', e => {
+      if (player.mode === 'none') return;
+      if (e.key === 'ArrowLeft') this.lookYaw += 0.25; if (e.key === 'ArrowRight') this.lookYaw -= 0.25;
+      if (e.key === 'm' || e.key === 'Escape') menu.toggle(); if (e.key === 'r') respawn();
+    });
+  },
+  requestGyro() {
+    const D = window.DeviceOrientationEvent;
+    if (D && typeof D.requestPermission === 'function') D.requestPermission().catch(() => {});
+  },
+  down(e) {
+    sfx.init();
+    if (player.mode === 'none') return;
+    try { e.target.setPointerCapture(e.pointerId); } catch (err) {}
+    // look at your feet + tap = menu; look at a menu button + tap = press it; otherwise hold = push off
+    const f = new V3(0, 0, -1).applyQuaternion(player.headLocal.quat);
+    let role;
+    if (f.y < -0.8) { menu.toggle(); role = 'ui'; }
+    else if (menu.gazeClick()) role = 'ui';
+    else role = 'both';
+    this.ptrs.set(e.pointerId, { role, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY });
+  },
+  move(e) {
+    const p = this.ptrs.get(e.pointerId); if (!p) return;
+    const lx = p.x, ly = p.y; p.x = e.clientX; p.y = e.clientY;
+    if (p.role === 'look') { this.lookYaw -= (p.x - lx) * 0.006; this.lookPitch = clamp(this.lookPitch - (p.y - ly) * 0.005, -1.2, 1.2); }
+  },
+  up(e) { this.ptrs.delete(e.pointerId); },
+  recenter() { this.gyroYawOffset = -this.gyroYaw(); this.lookYaw = 0; this.lookPitch = 0; },
+  gyroQuat() {
+    if (!this.gyro || !settings.useGyro) return null;
+    const { a, b, g } = this.gyro, d = Math.PI / 180;
+    const orient = ((screen.orientation && screen.orientation.angle) || window.orientation || 0) * d;
+    const q = new Q().setFromEuler(new THREE.Euler(b * d, a * d, -g * d, 'YXZ'));
+    q.multiply(new Q(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5)));
+    q.multiply(new Q().setFromAxisAngle(new V3(0, 0, 1), -orient));
+    return q;
+  },
+  gyroYaw() { const q = this.gyroQuat(); if (!q) return 0; const f = new V3(0, 0, -1).applyQuaternion(q); return Math.atan2(-f.x, -f.z); },
+  read(dt) {
+    const H = innerHeight, W = innerWidth, sens = settings.touchSens;
+    let s = [0, 0], dx = [0, 0], holding = false;
+    for (const p of this.ptrs.values()) {
+      if (p.role === 'left' || p.role === 'right') {
+        const i = p.role === 'left' ? 0 : 1;
+        s[i] = clamp((p.y - p.y0) / (H * 0.42) * sens, -0.25, 1.25);
+        dx[i] = clamp((p.x - p.x0) / (W * 0.25), -1, 1);
+      }
+      if (p.role === 'both') holding = true;
+    }
+    // viewer: hold the screen to push off with both hands
+    this.holdT = holding ? Math.min(1.15, this.holdT + dt / 0.3) : 0;
+    if (holding) { s = [this.holdT, this.holdT]; }
+    // gamepad (Bluetooth controller)
+    const gp = navigator.getGamepads ? [...navigator.getGamepads()].find(g => g && g.connected) : null;
+    if (gp) {
+      const ax = k => gp.axes[k] || 0, bt = k => !!(gp.buttons[k] && gp.buttons[k].pressed);
+      if (Math.abs(ax(1)) > 0.1 || Math.abs(ax(0)) > 0.1) { s[0] = clamp(ax(1) * 1.2, -0.25, 1.25); dx[0] = ax(0); }
+      if (Math.abs(ax(3)) > 0.1 || Math.abs(ax(2)) > 0.1) { s[1] = clamp(ax(3) * 1.2, -0.25, 1.25); dx[1] = ax(2); }
+      const edge = k => { const d = bt(k), was = this.padBtns[k]; this.padBtns[k] = d; return d && !was; };
+      if (edge(4)) rotatePlayer(THREE.MathUtils.degToRad(settings.snapAngle));
+      if (edge(5)) rotatePlayer(-THREE.MathUtils.degToRad(settings.snapAngle));
+      if (edge(9)) menu.toggle();
+      if (edge(0)) menu.gazeClick();
+    }
+    for (let i = 0; i < 2; i++) {
+      const k = damp(s[i] > this.stroke[i] ? 22 : 12, dt);
+      this.stroke[i] = lerp(this.stroke[i], s[i], k); this.dx[i] = lerp(this.dx[i], dx[i], k);
+    }
+    this.readHead();
+    // hands follow the head's yaw
+    const f = new V3(0, 0, -1).applyQuaternion(player.headLocal.quat), yaw = Math.atan2(-f.x, -f.z);
+    const yq = new Q().setFromAxisAngle(UP, yaw);
+    player.hands.forEach((h, i) => {
+      const side = h.left ? -1 : 1, st = this.stroke[i];
+      h.local.pos.set(side * 0.22 + this.dx[i] * 0.18, -0.12 - st * 0.78, -(0.42 - st * 0.62)).applyQuaternion(yq).add(player.headLocal.pos);
+      h.local.quat.copy(yq).multiply(tmpQ.setFromEuler(new THREE.Euler(0.12, 0, side * -0.15)));
+      h.valid = true; h.tracked = false; h.src = null;
+      const c = st > 0.05 ? 0.15 : 0.4;
+      h.target = [c, c, c + 0.05, c + 0.1];
+    });
+    camTrack.apply();   // real hands from the camera override touch hands while visible
+  },
+  readHead() {
+    const gq = this.gyroQuat();
+    const look = new Q().setFromEuler(new THREE.Euler(0, this.lookYaw + this.gyroYawOffset, 0));
+    if (gq) player.headLocal.quat.copy(look).multiply(gq);
+    else player.headLocal.quat.copy(new Q().setFromEuler(new THREE.Euler(this.lookPitch, this.lookYaw, 0, 'YXZ')));
+    player.headLocal.pos.set(0, 0, 0);
+  },
+};
+
+// =====================================================================
+//  Camera arm tracking (MediaPipe Hand Landmarker).
+//  Viewer mode: the phone's back camera looks out from your face and
+//  sees your real hands, so swinging your arms swings the gorilla's.
+//  Touch mode: prop the phone up and the front camera watches you.
+// =====================================================================
+const MP_VER = '0.10.14';
+const camTrack = {
+  state: 'off', facing: 'environment', video: null, stream: null, lm: null, lastT: -1, msg: '',
+  hands: [0, 1].map(() => ({ seen: -1e9, pos: new V3(), quat: new Q(), curls: [0.2, 0.2, 0.2, 0.2], raw: null })),
+  prev: null,
+  get on() { return this.state === 'on'; },
+  visible(i) { return this.on && performance.now() - this.hands[i].seen < 250; },
+  async start(facing) {
+    if (this.state === 'loading') return;
+    if (this.on && this.facing === facing) return;
+    this.stop(); this.facing = facing; this.state = 'loading'; this.msg = 'Starting camera…'; updateHud();
+    try {
+      const framed = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+      if (framed) throw new Error('the Claude preview blocks the camera — open your github.io copy of the game');
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('the camera needs an https:// address');
+      this.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } }, audio: false });
+      this.video = document.createElement('video');
+      this.video.playsInline = true; this.video.muted = true; this.video.srcObject = this.stream;
+      await this.video.play();
+      if (!this.lm) {
+        this.msg = 'Loading hand tracker…'; updateHud();
+        const vision = await import(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VER}/vision_bundle.mjs`);
+        const files = await vision.FilesetResolver.forVisionTasks(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VER}/wasm`);
+        const opts = d => ({
+          baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', delegate: d },
+          runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: 0.5, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.4,
+        });
+        try { this.lm = await vision.HandLandmarker.createFromOptions(files, opts('GPU')); }
+        catch (e) { this.lm = await vision.HandLandmarker.createFromOptions(files, opts('CPU')); }
+      }
+      if (this.state !== 'loading') { this.stop(); return; } // cancelled meanwhile
+      this.state = 'on'; this.msg = ''; this.lastT = -1;
+      toast(facing === 'environment' ? 'Arm tracking on: hold your hands in front of the back camera' : 'Arm tracking on: face the phone with your hands up');
+    } catch (e) {
+      console.warn(e); this.stop(); this.state = 'error';
+      const why = e.name === 'NotAllowedError' ? 'camera permission was denied — allow the camera for this site in your browser settings'
+        : e.name === 'NotFoundError' ? 'no back camera found'
+        : e.name === 'NotReadableError' ? 'the camera is busy in another app'
+        : (window.self !== window.top) ? 'this preview blocks the camera — open the hosted game instead'
+        : (e.message || String(e));
+      this.msg = 'Hand tracking failed: ' + why;
+      toast(this.msg, 4000);
+    }
+    updateHud(); if (menu) menu.dirty = true;
+  },
+  stop() {
+    if (this.stream) this.stream.getTracks().forEach(t => t.stop());
+    this.stream = null; if (this.video) { this.video.srcObject = null; this.video = null; }
+    if (this.state !== 'error') this.state = 'off';
+  },
+  seenCount: 0, fpsT: 0, frames: 0, trackFps: 0, lastFound: [], errCount: 0,
+  update() {
+    if (!this.on || !this.video || this.video.readyState < 2) return;
+    const vt = this.video.currentTime; if (vt === this.lastT) return; this.lastT = vt;
+    let res;
+    try { res = this.lm.detectForVideo(this.video, performance.now()); this.errCount = 0; }
+    catch (e) { if (++this.errCount > 30) { this.msg = 'Hand tracker crashed: ' + (e.message || e); this.stop(); this.state = 'error'; toast(this.msg, 5000); } return; }
+    this.frames++; const now = performance.now();
+    if (now - this.fpsT > 1000) { this.trackFps = this.frames * 1000 / (now - this.fpsT); this.frames = 0; this.fpsT = now; }
+    const n = res && res.landmarks ? res.landmarks.length : 0;
+    const found = [];
+    for (let k = 0; k < n; k++) {
+      const lm = res.landmarks[k], wl = res.worldLandmarks && res.worldLandmarks[k];
+      const u = this.facing === 'user' ? 1 - lm[0].x : lm[0].x;
+      found.push({ lm, wl, u, isLeft: false });
+    }
+    // Hands seen from behind confuse the model's left/right label, so use position:
+    // the hand on the left of the picture is your left hand.
+    if (found.length === 2) { const l = found[0].u < found[1].u ? 0 : 1; found[l].isLeft = true; }
+    else if (found.length === 1) found[0].isLeft = found[0].u < 0.5;
+    for (const f of found) this.solve(f);
+    this.seenCount = found.length; this.lastFound = found;
+  },
+  statusText() {
+    if (this.state === 'off') return settings.camHands ? 'Hand tracking: off' : 'Hand tracking: turned off in settings';
+    if (this.state === 'loading') return this.msg || 'Hand tracking: starting…';
+    if (this.state === 'error') return this.msg || 'Hand tracking: error';
+    return `Hand tracking: ${this.seenCount} hand${this.seenCount === 1 ? '' : 's'} seen · ${Math.round(this.trackFps)} fps`;
+  },
+  drawPreview(cv) {
+    const c = cv.getContext('2d'), W = cv.width, H = cv.height;
+    c.fillStyle = '#0b130e'; c.fillRect(0, 0, W, H);
+    if (!this.video || this.video.readyState < 2) return;
+    const vw = this.video.videoWidth || 640, vh = this.video.videoHeight || 480, sc = Math.min(W / vw, H / vh);
+    const dw = vw * sc, dh = vh * sc, ox = (W - dw) / 2, oy = (H - dh) / 2;
+    c.drawImage(this.video, ox, oy, dw, dh);
+    for (const f of this.lastFound) {
+      c.fillStyle = f.isLeft ? '#ffd23f' : '#43c476'; c.strokeStyle = c.fillStyle; c.lineWidth = 3;
+      const P = j => [ox + f.lm[j].x * dw, oy + f.lm[j].y * dh];
+      for (const chain of [[0, 1, 2, 3, 4], [0, 5, 6, 7, 8], [5, 9, 10, 11, 12], [9, 13, 14, 15, 16], [13, 17, 18, 19, 20], [0, 17]]) {
+        c.beginPath(); chain.forEach((j, i) => { const [x, y] = P(j); i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.stroke();
+      }
+      const [x, y] = P(0); c.font = '800 16px Nunito, sans-serif'; c.fillText(f.isLeft ? 'LEFT' : 'RIGHT', x - 20, y + 22);
+    }
+  },
+  solve(f) {
+    const i = f.isLeft ? 0 : 1, h = this.hands[i], front = this.facing === 'user';
+    const aspect = (this.video.videoWidth || 640) / (this.video.videoHeight || 480);
+    const tanH = Math.tan(THREE.MathUtils.degToRad(settings.camFov) / 2), tanV = tanH / aspect;
+    const P = j => ({ x: ((front ? 1 - f.lm[j].x : f.lm[j].x) - 0.5) * 2 * tanH, y: (f.lm[j].y - 0.5) * 2 * tanV });
+    const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) || 1e-4;
+    const p0 = P(0), p5 = P(5), p9 = P(9), p17 = P(17);
+    // depth from apparent hand size (knuckle width ≈ 7 cm, wrist→middle knuckle ≈ 9 cm)
+    const depth = clamp(Math.min(0.07 / dist(p5, p17), 0.09 / dist(p0, p9)), 0.15, 1.3);
+    const cx = (p0.x + p5.x + p9.x + p17.x) / 4, cy = (p0.y + p5.y + p9.y + p17.y) / 4;
+    const g = settings.camGain;
+    const pos = new V3(cx * depth * g, -cy * depth * g - settings.camDrop, front ? -clamp(0.85 - depth, 0.05, 0.8) * g : -depth);
+    // orientation from the metric 3-D landmarks (converted to head space)
+    if (f.wl) {
+      const W = j => front ? new V3(-f.wl[j].x, -f.wl[j].y, f.wl[j].z) : new V3(f.wl[j].x, -f.wl[j].y, -f.wl[j].z);
+      const F = W(9).sub(W(0)).normalize(), A = W(5).sub(W(17)).normalize();
+      const X = f.isLeft ? A : A.negate(), Z = F.clone().negate();
+      const Y = new V3().crossVectors(Z, X).normalize(); X.crossVectors(Y, Z).normalize();
+      h.quat.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z));
+      const ang = (a, b, c, d) => { const d1 = W(b).sub(W(a)).normalize(), d2 = W(d).sub(W(c)).normalize(); return Math.acos(clamp(d1.dot(d2), -1, 1)); };
+      h.curls = [clamp(ang(1, 2, 3, 4) / 1.2, 0, 1), clamp(ang(5, 6, 7, 8) / 2.4, 0, 1), clamp(ang(9, 10, 11, 12) / 2.4, 0, 1), clamp((ang(13, 14, 15, 16) + ang(17, 18, 19, 20)) / 4.8, 0, 1)];
+    }
+    // light smoothing, stronger when the hand is barely moving (kills jitter)
+    const fresh = performance.now() - h.seen > 300;
+    if (fresh) h.pos.copy(pos); else { const k = clamp(pos.distanceTo(h.pos) * 12, 0.25, 0.85); h.pos.lerp(pos, k); }
+    h.seen = performance.now();
+  },
+  // write tracked hands into the player (head space → play space)
+  apply() {
+    if (!this.on) return;
+    const front = this.facing === 'user';
+    const hq = player.headLocal.quat;
+    const f = new V3(0, 0, -1).applyQuaternion(hq), yq = new Q().setFromAxisAngle(UP, Math.atan2(-f.x, -f.z));
+    const frame = front ? yq : hq;   // a propped phone doesn't turn with your head
+    player.hands.forEach((h, i) => {
+      if (!this.visible(i)) return;
+      const t = this.hands[i];
+      h.local.pos.copy(t.pos).applyQuaternion(frame).add(player.headLocal.pos);
+      h.local.quat.copy(frame).multiply(t.quat);
+      h.target = t.curls.slice(); h.valid = true; h.tracked = true;
+    });
+  },
+};
+
+// =====================================================================
+//  Floating VR menu: drawn on a canvas, shown on a panel in the world.
+//  Press buttons by poking them with a finger (VR), tapping (phone)
+//  or looking + tapping (viewer / gamepad A).
+// =====================================================================
+const KB_ROWS = ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'];
+const TITLE_FONT = '"Lilita One", Nunito, sans-serif', BODY_FONT = 'Nunito, system-ui, sans-serif';
+const PW = 0.64, PH = 0.45, CW = 1024, CH = 720;
+
+class VRMenu {
+  constructor() {
+    this.cv = document.createElement('canvas'); this.cv.width = CW; this.cv.height = CH;
+    this.g = this.cv.getContext('2d');
+    this.tex = new THREE.CanvasTexture(this.cv); this.tex.colorSpace = THREE.SRGBColorSpace;
+    this.tex.anisotropy = 4;
+    this.group = new THREE.Group();
+    this.panel = new THREE.Mesh(new THREE.PlaneGeometry(PW, PH), new THREE.MeshBasicMaterial({ map: this.tex, toneMapped: false, transparent: true }));
+    this.group.add(this.panel);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(PW + 0.03, PH + 0.03, 0.012), mat('#24402f', 0.5));
+    back.position.z = -0.009; this.group.add(back);
+    this.preview = new GorillaBody(); this.preview.root.scale.setScalar(0.85);
+    this.preview.root.position.set(PW / 2 + 0.2, 0.08, 0.02); this.group.add(this.preview.root);
+    this.reticle = new THREE.Mesh(new THREE.RingGeometry(0.006, 0.01, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, opacity: 0.9 }));
+    this.reticle.renderOrder = 10; this.reticle.position.z = -0.6; camera.add(this.reticle); this.reticle.visible = false;
+    this.group.visible = false; scene.add(this.group);
+    this.screen = 'main'; this.open = false; this.buttons = []; this.hover = null; this.pressed = null;
+    this.tab = { cos: 'hat', set: 'move' }; this.page = 0; this.code = ''; this.pendingBuy = null;
+    this.msg = ''; this.msgT = 0; this.dirty = true; this.redrawT = 0; this.pokeState = [{}, {}];
+    this.ray = new THREE.Raycaster();
+    events.on('save', () => this.dirty = true); events.on('settings', () => this.dirty = true);
+    if (document.fonts) document.fonts.ready.then(() => this.dirty = true);
+  }
+  // ---------------------------------------------------------------- open / close / place
+  toggle() { this.open ? this.close() : this.show('main'); }
+  show(screen = 'main') {
+    this.screen = screen; this.page = 0; this.pendingBuy = null; this.dirty = true;
+    if (!this.open) { this.open = true; this.place(); sfx.click(); }
+    this.group.visible = true;
+  }
+  close() { this.open = false; this.group.visible = false; this.reticle.scale.setScalar(1); this.hover = null; sfx.back(); }
+  place() {
+    const head = headWorld(), b = yawBasis(headYawWorld());
+    const dist = 0.62;
+    const pos = head.clone().addScaledVector(b.fwd, dist);
+    pos.y -= 0.02;
+    this.group.position.copy(pos);
+    this.group.lookAt(head.x, pos.y, head.z);
+    this.group.updateMatrixWorld(true);
+  }
+  flash(m) { this.msg = m; this.msgT = 2.8; this.dirty = true; }
+
+  // ---------------------------------------------------------------- input
+  hitButton(u, v) { // canvas px
+    for (let i = this.buttons.length - 1; i >= 0; i--) { const b = this.buttons[i]; if (u >= b.x && u <= b.x + b.w && v >= b.y && v <= b.y + b.h) return b; }
+    return null;
+  }
+  localToCanvas(l) { return { u: (l.x / PW + 0.5) * CW, v: (0.5 - l.y / PH) * CH }; }
+  press(b) {
+    if (!b || b.disabled) { if (b) sfx.nope(); return; }
+    this.pressed = b.id; this.pressedT = 0.15; this.dirty = true;
+    sfx.click();
+    try { b.act(); } catch (e) { console.error(e); }
+    this.dirty = true;
+  }
+  poke(tip, hi) { // fingertip in world space
+    if (!this.open) return;
+    const l = this.group.worldToLocal(tip.clone()), st = this.pokeState[hi];
+    const inside = Math.abs(l.x) < PW / 2 && Math.abs(l.y) < PH / 2;
+    const c = this.localToCanvas(l), b = inside ? this.hitButton(c.u, c.v) : null;
+    if (inside && l.z < 0.06 && l.z > -0.05) { const id = b ? b.id : null; if (this.hover !== id) { this.hover = id; this.dirty = true; } }
+    const touchingNow = inside && l.z < 0.012 && l.z > -0.05;
+    const now = performance.now();
+    if (touchingNow && !st.down && b && now - (this.lastPress || 0) > 280) { this.lastPress = now; this.press(b); }
+    st.down = touchingNow;
+  }
+  raycastPanel(ndcX, ndcY) {
+    if (!this.open) return null;
+    const xc = renderer.xr.isPresenting ? renderer.xr.getCamera() : null;
+    this.ray.setFromCamera(new THREE.Vector2(ndcX, ndcY), xc && xc.cameras && xc.cameras[0] ? xc.cameras[0] : (xc || camera));
+    const hit = this.ray.intersectObject(this.panel, false)[0];
+    if (!hit) return null;
+    return { u: hit.uv.x * CW, v: (1 - hit.uv.y) * CH };
+  }
+  tapAt(x, y) {
+    const c = this.raycastPanel(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1);
+    if (!c) return false;
+    this.press(this.hitButton(c.u, c.v)); return true;
+  }
+  gazeClick() {
+    const c = this.raycastPanel(0, 0); if (!c) return false;
+    const b = this.hitButton(c.u, c.v); if (!b) return false;
+    this.press(b); return true;
+  }
+  update(dt) {
+    if (this.msgT > 0) { this.msgT -= dt; if (this.msgT <= 0) this.dirty = true; }
+    if (this.pressedT > 0) { this.pressedT -= dt; if (this.pressedT <= 0) { this.pressed = null; this.dirty = true; } }
+    if (!this.open) return;
+    this.redrawT -= dt; if (this.redrawT <= 0) { this.redrawT = 0.5; this.dirty = true; }
+    if (player.mode === 'play') {
+      const c = this.raycastPanel(0, 0), b = c ? this.hitButton(c.u, c.v) : null;
+      this.reticle.visible = true;
+      const id = b ? b.id : null; if (id !== this.hover) { this.hover = id; this.dirty = true; }
+      this.reticle.scale.setScalar(lerp(this.reticle.scale.x, b ? 2.4 : 1, damp(14, dt)));
+    }
+    this.preview.root.visible = this.screen === 'cos';
+    if (this.screen === 'cos') { this.preview.root.rotation.y += dt * 0.6; this.preview.animate(dt); }
+    if (this.dirty) { this.dirty = false; this.draw(); }
+    // keep the menu from being left far behind
+    if (headWorld().distanceTo(this.group.position) > 4) this.place();
+  }
+
+  // ---------------------------------------------------------------- drawing helpers
+  rr(x, y, w, h, r, fill, stroke, lw = 3) {
+    const g = this.g; g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+    if (fill) { g.fillStyle = fill; g.fill(); } if (stroke) { g.strokeStyle = stroke; g.lineWidth = lw; g.stroke(); }
+  }
+  text(t, x, y, size = 28, color = '#f4fff7', align = 'left', font = BODY_FONT, weight = 800) {
+    const g = this.g; g.font = `${weight} ${size}px ${font}`; g.fillStyle = color; g.textAlign = align; g.textBaseline = 'middle'; g.fillText(t, x, y);
+  }
+  fit(t, maxW, size, font = BODY_FONT) { const g = this.g; let s = size; do { g.font = `800 ${s}px ${font}`; if (g.measureText(t).width <= maxW) break; s -= 2; } while (s > 12); return s; }
+  btn(x, y, w, h, label, act, o = {}) {
+    const id = o.id || label + '@' + x + ',' + y;
+    const hov = this.hover === id, pr = this.pressed === id;
+    let fill = o.color || '#2a4a37';
+    if (o.on) fill = '#ffd23f';
+    if (o.disabled) fill = '#24302a';
+    this.rr(x, y + (pr ? 3 : 0), w, h, 16, fill, hov ? '#ffffff' : 'rgba(255,255,255,0.12)', hov ? 4 : 2);
+    if (!pr) this.rr(x + 6, y + h - 8, w - 12, 4, 2, 'rgba(0,0,0,0.18)');
+    const tc = o.on ? '#2a2100' : o.disabled ? '#6f8577' : '#f4fff7';
+    const size = this.fit(label, w - 20, o.size || 28);
+    if (o.sub) { this.text(label, x + w / 2, y + h / 2 - 12, size, tc, 'center'); this.text(o.sub, x + w / 2, y + h / 2 + 17, 19, o.on ? '#4a3c00' : '#b9d6c4', 'center', BODY_FONT, 700); }
+    else this.text(label, x + w / 2, y + h / 2 + (pr ? 3 : 0), size, tc, 'center');
+    this.buttons.push({ x, y, w, h, act, id, disabled: o.disabled });
+  }
+  header(title, back = true) {
+    this.text(title, back ? 150 : 40, 54, 44, '#ffd23f', 'left', TITLE_FONT, 400);
+    if (back) this.btn(24, 22, 110, 64, 'Back', () => { sfx.back(); this.show(this.screen === 'kbname' ? 'cos' : 'main'); }, { color: '#3b5a47', size: 26 });
+    this.btn(CW - 94, 22, 70, 64, 'X', () => this.close(), { color: '#6a3434', size: 30 });
+    this.text('🍌 ' + save.bananas, CW - 120, 54, 28, '#ffd23f', 'right');
+  }
+
+  // ---------------------------------------------------------------- screens
+  draw() {
+    const g = this.g; this.buttons = [];
+    g.clearRect(0, 0, CW, CH);
+    const grd = g.createLinearGradient(0, 0, 0, CH); grd.addColorStop(0, '#163626'); grd.addColorStop(1, '#0f1a14');
+    this.rr(4, 4, CW - 8, CH - 8, 34, grd, '#43c476', 6);
+    ({ main: () => this.drawMain(), join: () => this.drawJoin(), create: () => this.drawCreate(), cos: () => this.drawCos(),
+       set: () => this.drawSettings(), credits: () => this.drawCredits(), players: () => this.drawPlayers(), kbname: () => this.drawName() }[this.screen] || (() => this.drawMain()))();
+    if (this.msgT > 0 && this.msg) { this.rr(120, CH - 74, CW - 240, 52, 18, 'rgba(255,210,63,0.95)'); this.text(this.msg, CW / 2, CH - 48, this.fit(this.msg, CW - 280, 26), '#2a2100', 'center'); }
+    this.tex.needsUpdate = true;
+  }
+  drawMain() {
+    this.text('GORILLA BASEPLATE', 40, 58, 50, '#ffd23f', 'left', TITLE_FONT, 400);
+    this.btn(CW - 94, 22, 70, 64, 'X', () => this.close(), { color: '#6a3434', size: 30 });
+    this.text('🍌 ' + save.bananas, CW - 120, 54, 28, '#ffd23f', 'right');
+    const room = net.inRoom ? `Room ${net.code}${net.isPrivate ? ' (private)' : ' (public)'} · ${net.count()}/${CFG.maxPlayers} players` : net.status;
+    this.text(room, 40, 104, this.fit(room, CW - 80, 22), '#b9d6c4', 'left', BODY_FONT, 700);
+    const ht = camTrack.statusText();
+    this.text(ht, 40, 128, this.fit(ht, CW - 80, 20), camTrack.state === 'error' ? '#ff9a6a' : '#ffd23f', 'left', BODY_FONT, 700);
+    const W = 300, H = 104, gx = 40, gy = 140, gap = 22;
+    const items = [
+      ['Play', () => net.joinPublic(), { sub: 'join a public room', color: '#2f9e5b' }],
+      ['Join Room', () => { this.code = ''; this.show('join'); }, { sub: 'enter a code' }],
+      ['Create Room', () => this.show('create'), { sub: 'public or private' }],
+      ['Cosmetics', () => { this.preview.setLook(save); this.show('cos'); }, { sub: 'hats, colors, name' }],
+      ['Settings', () => this.show('set'), { sub: 'movement, graphics' }],
+      ['Tutorial', () => { goTutorial(); this.close(); }, { sub: 'learn to move' }],
+      ['Respawn', () => { respawn(); }, { sub: 'back to spawn' }],
+      ['Recenter', () => recenter(), { sub: 'face forward' }],
+      ['Credits', () => this.show('credits'), { sub: 'about this game' }],
+    ];
+    items.forEach((it, i) => this.btn(gx + (i % 3) * (W + gap), gy + Math.floor(i / 3) * (H + gap), W, H, it[0], it[1], it[2]));
+    const by = gy + 3 * (H + gap) + 6;
+    const mic = settings.micMuted;
+    this.btn(40, by, 230, 80, mic ? 'Mic: MUTED' : 'Mic: ON', () => setMicMuted(!settings.micMuted), { on: !mic, sub: net.voiceStatus() });
+    this.btn(290, by, 230, 80, 'Players', () => this.show('players'), { sub: net.inRoom ? net.count() + ' here' : 'not in a room' });
+    this.btn(540, by, 230, 80, 'Leave Room', () => net.leave(), { disabled: !net.inRoom, color: '#6a4a2a' });
+    this.btn(790, by, 194, 80, 'Close', () => this.close(), { color: '#3b5a47' });
+  }
+  keyboard(y0, onKey, extra = []) {
+    const kw = 84, kh = 62, gap = 8;
+    KB_ROWS.forEach((row, r) => {
+      const rowW = row.length * (kw + gap) - gap, x0 = (CW - rowW) / 2;
+      [...row].forEach((ch, i) => this.btn(x0 + i * (kw + gap), y0 + r * (kh + gap), kw, kh, ch, () => onKey(ch), { size: 30, color: '#24402f', id: 'k' + ch }));
+    });
+    return y0 + KB_ROWS.length * (kh + gap);
+  }
+  drawJoin() {
+    this.header('Join a room');
+    this.rr(150, 108, CW - 300, 78, 18, '#0b130e', '#43c476', 3);
+    const shown = this.code.padEnd(5, '_').split('').join(' ');
+    this.text(shown, CW / 2, 148, 46, '#ffd23f', 'center', TITLE_FONT, 400);
+    const y = this.keyboard(206, ch => { if (this.code.length < 5) this.code += ch; this.dirty = true; });
+    this.btn(150, y + 8, 200, 74, 'Delete', () => { this.code = this.code.slice(0, -1); }, { color: '#6a4a2a' });
+    this.btn(370, y + 8, 200, 74, 'Clear', () => { this.code = ''; }, { color: '#3b5a47' });
+    this.btn(590, y + 8, 284, 74, 'Join', () => net.joinCode(this.code), { color: '#2f9e5b', disabled: this.code.length < 4 });
+  }
+  drawCreate() {
+    this.header('Create a room');
+    if (net.inRoom) {
+      this.text('Your room code', CW / 2, 160, 30, '#b9d6c4', 'center');
+      this.text(net.code, CW / 2, 240, 110, '#ffd23f', 'center', TITLE_FONT, 400);
+      this.text((net.isPrivate ? 'Private' : 'Public') + ` room · ${net.count()}/${CFG.maxPlayers} players. Friends join with Join Room.`, CW / 2, 330, 24, '#f4fff7', 'center', BODY_FONT, 700);
+      this.btn(312, 400, 400, 90, 'Leave Room', () => net.leave(), { color: '#6a4a2a' });
+    } else {
+      this.text('Private rooms only let in people who have the code.', CW / 2, 140, 26, '#b9d6c4', 'center', BODY_FONT, 700);
+      this.btn(110, 200, 380, 200, 'Private Room', () => net.create(true), { sub: 'share the code with friends', color: '#2f9e5b' });
+      this.btn(534, 200, 380, 200, 'Public Room', () => net.create(false), { sub: 'anyone can find it with Play' });
+      this.text(net.status, CW / 2, 460, this.fit(net.status, CW - 100, 24), '#b9d6c4', 'center', BODY_FONT, 700);
+    }
+  }
+  drawCos() {
+    this.header('Cosmetics');
+    const tabs = [['hat', 'Hats'], ['face', 'Face'], ['neck', 'Neck'], ['fur', 'Fur'], ['hand', 'Hands'], ['name', 'Name']];
+    tabs.forEach((t, i) => this.btn(24 + i * 164, 100, 154, 58, t[1], () => { if (t[0] === 'name') { this.code = save.name; this.show('kbname'); return; } this.tab.cos = t[0]; this.page = 0; this.pendingBuy = null; }, { on: this.tab.cos === t[0], size: 26, id: 'tab' + t[0] }));
+    const slot = this.tab.cos;
+    let items;
+    if (slot === 'fur' || slot === 'hand') items = COLORS.map((c, i) => ({ id: slot + ':' + i, name: c.n, price: c.p, color: c.c, idx: i }));
+    else items = [{ id: '', name: 'None', price: 0 }].concat(CAT.filter(c => c.slot === slot));
+    const per = 8, pages = Math.ceil(items.length / per); this.page = clamp(this.page, 0, pages - 1);
+    const W = 230, H = 140, gx = 24, gy = 176, gap = 14;
+    items.slice(this.page * per, this.page * per + per).forEach((it, i) => {
+      const x = gx + (i % 4) * (W + gap), y = gy + Math.floor(i / 4) * (H + gap);
+      const owned = it.price === 0 || save.owned.includes(it.id);
+      const equipped = slot === 'fur' ? save.fur === it.idx : slot === 'hand' ? save.hand === it.idx : save[slot] === it.id;
+      const sub = equipped ? 'EQUIPPED' : owned ? 'owned · tap to wear' : this.pendingBuy === it.id ? 'tap again to buy' : '🍌 ' + it.price;
+      this.btn(x, y, W, H, it.name, () => this.cosmeticPress(slot, it, owned), { sub, on: equipped, color: this.pendingBuy === it.id ? '#8a6a14' : '#24402f', id: 'it' + slot + it.id });
+      if (it.color) this.rr(x + 14, y + 14, 30, 30, 8, it.color, '#fff', 2);
+    });
+    if (pages > 1) {
+      this.btn(24, CH - 92, 160, 66, '◀ Prev', () => { this.page = (this.page - 1 + pages) % pages; }, { color: '#3b5a47' });
+      this.text(`${this.page + 1} / ${pages}`, 260, CH - 59, 26, '#b9d6c4', 'center');
+      this.btn(336, CH - 92, 160, 66, 'Next ▶', () => { this.page = (this.page + 1) % pages; }, { color: '#3b5a47' });
+    }
+    this.text('Name: ' + save.name, CW - 30, CH - 59, 24, '#f4fff7', 'right');
+  }
+  cosmeticPress(slot, it, owned) {
+    if (!owned) {
+      if (this.pendingBuy !== it.id) { this.pendingBuy = it.id; return; }
+      this.pendingBuy = null;
+      if (save.bananas < it.price) { sfx.nope(); this.flash(`Need ${it.price - save.bananas} more bananas — keep playing!`); return; }
+      save.bananas -= it.price; save.owned.push(it.id); sfx.buy(); this.flash('Bought ' + it.name + '!');
+    }
+    if (slot === 'fur') save.fur = it.idx;
+    else if (slot === 'hand') save.hand = it.idx;
+    else save[slot] = save[slot] === it.id ? '' : it.id;
+    saveData(); this.preview.setLook(save); net.sendLook();
+  }
+  drawName() {
+    this.header('Your name');
+    this.rr(150, 108, CW - 300, 78, 18, '#0b130e', '#43c476', 3);
+    this.text(this.code || ' ', CW / 2, 148, 40, '#ffd23f', 'center', TITLE_FONT, 400);
+    const y = this.keyboard(206, ch => { if (this.code.length < 12) this.code += ch; });
+    this.btn(150, y + 8, 200, 74, 'Delete', () => { this.code = this.code.slice(0, -1); }, { color: '#6a4a2a' });
+    this.btn(370, y + 8, 200, 74, 'Clear', () => { this.code = ''; }, { color: '#3b5a47' });
+    this.btn(590, y + 8, 284, 74, 'Save Name', () => { if (this.code.length < 2) return this.flash('Name needs at least 2 letters'); save.name = this.code; saveData(); net.sendLook(); this.flash('Name saved'); this.show('cos'); }, { color: '#2f9e5b' });
+  }
+  drawSettings() {
+    this.header('Settings');
+    const tabs = [['move', 'Movement'], ['comfort', 'Comfort'], ['gfx', 'Graphics'], ['audio', 'Audio'], ['phone', 'Phone'], ['arms', 'Arms']];
+    tabs.forEach((t, i) => this.btn(24 + i * 164, 100, 154, 58, t[1], () => { this.tab.set = t[0]; }, { on: this.tab.set === t[0], size: 26, id: 'st' + t[0] }));
+    const num = (label, key, min, max, step, fmt = v => v.toFixed(2)) => ({ label, val: () => fmt(settings[key]), dec: () => { settings[key] = clamp(+(settings[key] - step).toFixed(3), min, max); }, inc: () => { settings[key] = clamp(+(settings[key] + step).toFixed(3), min, max); } });
+    const tog = (label, key, after) => ({ label, toggle: true, val: () => settings[key], flip: () => { settings[key] = !settings[key]; after && after(); } });
+    const cyc = (label, key, names) => ({ label, val: () => names[settings[key]], dec: () => { settings[key] = (settings[key] + names.length - 1) % names.length; }, inc: () => { settings[key] = (settings[key] + 1) % names.length; } });
+    const pct = v => Math.round(v * 100) + '%';
+    const rows = {
+      move: [num('Jump power', 'jumpMul', 0.8, 1.6, 0.05, v => v.toFixed(2) + '×'), num('Max jump speed', 'maxJump', 4, 9, 0.5, v => v.toFixed(1) + ' m/s'), num('Gravity', 'gravity', 0.5, 1.5, 0.05, pct), num('Arm reach', 'armReach', 0.8, 1.4, 0.05, pct)],
+      comfort: [num('Gamepad snap-turn angle', 'snapAngle', 15, 90, 15, v => v + '°'), tog('Vibration', 'haptics')],
+      gfx: [cyc('Quality', 'quality', ['Low', 'Medium', 'High']), tog('Shadows', 'shadows'), tog('Show FPS', 'showFps')],
+      audio: [num('Game volume', 'volume', 0, 1, 0.1, pct), num('Voice volume', 'voiceVolume', 0, 1.5, 0.1, pct), tog('Mute my mic', 'micMuted', () => setMicMuted(settings.micMuted))],
+      arms: [tog('Camera arm tracking', 'camHands', () => syncCamTrack()), num('Hand height offset', 'camDrop', 0, 0.7, 0.05, v => Math.round(v * 100) + ' cm'), num('Arm swing scale', 'camGain', 0.8, 2.2, 0.1, pct), num('Camera field of view', 'camFov', 45, 95, 5, v => v + '°'), { label: 'Hand tracking not working?', action: 'Restart', act: () => { settings.camHands = true; saveSettings(); camTrack.stop(); camTrack.state = 'off'; syncCamTrack(); } }],
+      phone: [cyc('Viewer lenses', 'viewer', VIEWERS.map(v => v.n)), tog('Tilt phone to look', 'useGyro'), num('Viewer lens distance', 'ipd', 0.05, 0.075, 0.002, v => (v * 1000).toFixed(0) + ' mm'), { label: 'Face forward', action: 'Recenter', act: () => recenter() }],
+    }[this.tab.set];
+    rows.forEach((r, i) => {
+      const y = 182 + i * 86;
+      this.rr(24, y, CW - 48, 74, 16, 'rgba(255,255,255,0.05)');
+      this.text(r.label, 48, y + 37, this.fit(r.label, 520, 28), '#f4fff7');
+      if (r.toggle) this.btn(CW - 244, y + 7, 196, 60, r.val() ? 'ON' : 'OFF', () => { r.flip(); saveSettings(); applySettings(); }, { on: r.val(), id: 'tg' + r.label });
+      else if (r.action) this.btn(CW - 244, y + 7, 196, 60, r.action, r.act, { id: 'ac' + r.label });
+      else {
+        this.btn(CW - 370, y + 7, 70, 60, '−', () => { r.dec(); saveSettings(); applySettings(); }, { id: 'dn' + r.label, size: 34 });
+        this.text(r.val(), CW - 196, y + 37, 26, '#ffd23f', 'center');
+        this.btn(CW - 118, y + 7, 70, 60, '+', () => { r.inc(); saveSettings(); applySettings(); }, { id: 'up' + r.label, size: 34 });
+      }
+    });
+    this.btn(24, CH - 92, 260, 66, 'Reset defaults', () => { Object.assign(settings, DEFAULT_SETTINGS, { quality: autoQuality() }); saveSettings(); applySettings(); this.flash('Settings reset'); }, { color: '#6a4a2a' });
+  }
+  drawPlayers() {
+    this.header('Players');
+    const list = net.playerList();
+    if (!list.length) this.text(net.inRoom ? 'Nobody else is here yet.' : 'Join or create a room to play with others.', CW / 2, 260, 28, '#b9d6c4', 'center');
+    list.slice(0, 7).forEach((p, i) => {
+      const y = 120 + i * 74;
+      this.rr(24, y, CW - 48, 64, 14, 'rgba(255,255,255,0.05)');
+      this.rr(40, y + 14, 36, 36, 10, COLORS[(p.look.fur | 0) % COLORS.length].c, '#fff', 2);
+      this.text(p.look.name + (p.self ? ' (you)' : '') + (p.speaking ? '  🔊' : ''), 92, y + 32, 28);
+      if (!p.self) this.btn(CW - 244, y + 6, 196, 52, p.muted ? 'Unmute' : 'Mute', () => net.setMuted(p.id, !p.muted), { on: p.muted, id: 'mu' + p.id, size: 24 });
+    });
+  }
+  drawCredits() {
+    this.header('Credits');
+    const lines = [
+      ['Gorilla Baseplate', 34, '#ffd23f'],
+      ['A fan-made hangout game inspired by Gorilla Tag by Another Axiom.', 24, '#f4fff7'],
+      ['Not affiliated with or endorsed by Another Axiom.', 24, '#b9d6c4'],
+      ['', 10], ['Built with three.js (MIT) and PeerJS (MIT).', 24, '#f4fff7'],
+      ['Gorilla hands, cosmetics, sounds and world are all generated in code.', 24, '#f4fff7'],
+      ['', 10], ['Be kind in voice chat. Mute anyone from the Players screen.', 24, '#b9d6c4'],
+    ];
+    let y = 150; for (const [t, s, c] of lines) { if (t) this.text(t, CW / 2, y, this.fit(t, CW - 80, s), c, 'center', s > 30 ? TITLE_FONT : BODY_FONT, s > 30 ? 400 : 700); y += s + 22; }
+  }
+}
+
+// =====================================================================
+//  Tutorial area (far from spawn so the baseplate stays empty) + toys
+// =====================================================================
+function makeSign(lines, pos, yaw = 0, w = 1.8, h = 0.9) {
+  const cv = document.createElement('canvas'); cv.width = 640; cv.height = 320;
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const g = new THREE.Group(); g.position.copy(pos); g.rotation.y = yaw;
+  const post = mesh(new THREE.CylinderGeometry(0.05, 0.06, pos.y + h / 2, 10), mat('#6b4a2e', 0.9));
+  post.position.y = -(pos.y + h / 2) / 2; g.add(post);
+  const board = mesh(new THREE.BoxGeometry(w + 0.08, h + 0.08, 0.06), mat('#24402f', 0.6)); board.position.z = -0.035; g.add(board);
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+  face.position.z = 0.0; g.add(face);
+  scene.add(g);
+  const draw = (ls, done = false) => {
+    const c = cv.getContext('2d');
+    c.fillStyle = done ? '#2f9e5b' : '#13251b'; c.fillRect(0, 0, 640, 320);
+    c.strokeStyle = '#ffd23f'; c.lineWidth = 10; c.strokeRect(5, 5, 630, 310);
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    ls.forEach((l, i) => {
+      const big = i === 0; c.fillStyle = big ? '#ffd23f' : '#f4fff7';
+      let s = big ? 54 : 34; c.font = `${big ? 400 : 800} ${s}px ${big ? TITLE_FONT : BODY_FONT}`;
+      while (c.measureText(l).width > 590 && s > 16) { s -= 2; c.font = `${big ? 400 : 800} ${s}px ${big ? TITLE_FONT : BODY_FONT}`; }
+      c.fillText(l, 320, 70 + i * (i === 0 ? 0 : 1) * 62 + (i > 0 ? 40 : 0));
+    });
+    tex.needsUpdate = true;
+  };
+  draw(lines);
+  if (document.fonts) document.fonts.ready.then(() => draw(lines));
+  return { group: g, draw };
+}
+
+function spawnToy(pos, r, color) {
+  const m = mesh(new THREE.SphereGeometry(r, 24, 16), mat(color, 0.45));
+  m.receiveShadow = true; scene.add(m);
+  const stripe = mesh(new THREE.TorusGeometry(r * 1.001, r * 0.12, 6, 32), mat('#ffffff', 0.5)); m.add(stripe);
+  const t = { mesh: m, pos: pos.clone(), vel: new V3(), r, start: pos.clone(), lastHit: 0 };
+  toys.push(t); return t;
+}
+function updateToys(dt) {
+  dt = Math.min(dt, 0.05);
+  for (const t of toys) {
+    t.vel.y -= 9.81 * dt;
+    t.vel.multiplyScalar(1 - 0.25 * dt);
+    t.pos.addScaledVector(t.vel, dt);
+    for (let i = 0; i < 2; i++) {
+      const hit = sphereHit(t.pos, t.r); if (!hit) break;
+      t.pos.addScaledVector(hit.n, hit.depth);
+      const vn = t.vel.dot(hit.n);
+      if (vn < 0) { t.vel.addScaledVector(hit.n, -vn * 1.55); if (-vn > 1.2 && performance.now() - t.lastHit > 150) { t.lastHit = performance.now(); sfx.tap(0.25, 1.8); } }
+      if (hit.n.y > 0.6) { t.vel.x *= 1 - 1.2 * dt; t.vel.z *= 1 - 1.2 * dt; }
+    }
+    if (t.pos.y < CFG.killY) { t.pos.copy(t.start); t.vel.set(0, 0, 0); }
+    // roll visually
+    const hv = new V3(t.vel.x, 0, t.vel.z), sp = hv.length();
+    if (sp > 0.01) t.mesh.rotateOnWorldAxis(new V3(hv.z, 0, -hv.x).normalize(), sp * dt / t.r);
+    t.mesh.position.copy(t.pos);
+  }
+}
+
+const tutorial = {
+  idx: 0, signs: [], board: null, boxB: null, wallB: null, flashT: 0,
+  steps: [
+    ['1. Touch the ground', 'Put a hand on the ground and push down.', 'Your body rises when you push.'],
+    ['2. Jump', 'Push down, swing your arms back,', 'then lift your hands to fly forward.'],
+    ['3. Land on the box', 'Jump up onto the orange box.', 'Bigger, faster swings go further.'],
+    ['4. Climb the wall', 'Slap the wall high and pull down.', 'Use the ledges. Get on top!'],
+    ['5. Play with toys', 'Push a ball at least 2 metres.', 'Balls bounce off your hands.'],
+  ],
+  build() {
+    const T = CFG.tutorial;
+    const pad = new THREE.Mesh(new THREE.CircleGeometry(26, 48), mat('#3e6b4f', 0.95));
+    pad.rotation.x = -Math.PI / 2; pad.position.set(T.x, 0.004, T.z - 12); pad.receiveShadow = true; scene.add(pad);
+    this.boxB = addBox(new V3(T.x, 0.6, T.z - 9), new V3(3, 1.2, 3), '#e0883a');
+    this.wallB = addBox(new V3(T.x, 2.5, T.z - 22), new V3(6, 5, 3), '#4f7fb8');
+    [[-1.6, 1.0], [1.4, 1.9], [-1.2, 2.8], [1.6, 3.7], [0, 4.4]].forEach(([x, y]) => addBox(new V3(T.x + x, y, T.z - 20.35), new V3(1.3, 0.16, 0.34), '#f2c230'));
+    [[0.4, -7], [0.8, -8.2], [1.2, -9.4], [1.6, -10.6]].forEach(([h, z]) => addBox(new V3(T.x - 7, h / 2, T.z + z), new V3(2, h, 1.2), '#8fb84f'));
+    const cols = ['#e8384f', '#2a5fd1', '#f2c230', '#7a3fc4', '#1fa0a0', '#ff8c5a'];
+    cols.forEach((c, i) => spawnToy(new V3(T.x + 7 + (i % 3) * 1.4, 0.5, T.z - 6 - Math.floor(i / 3) * 1.6), 0.22 + (i % 3) * 0.08, c));
+    const signPos = [new V3(T.x - 2.2, 1.0, T.z - 1), new V3(T.x + 2.2, 1.0, T.z - 3), new V3(T.x + 2.6, 1.0, T.z - 7), new V3(T.x - 3.8, 1.2, T.z - 17), new V3(T.x + 6.5, 1.0, T.z - 3.5)];
+    this.steps.forEach((s, i) => this.signs.push(makeSign(s, signPos[i], 0)));
+    this.board = makeSign(['Tutorial', 'Follow the signs!', 'Menu > Respawn goes home'], new V3(T.x, 1.4, T.z + 1.6), Math.PI, 2.2, 1.1);
+    this.board.group.rotation.y = 0;
+    this.board.group.position.set(T.x - 5, 1.4, T.z + 1);
+    events.on('handContact', () => { if (this.idx === 0 && this.near()) this.complete(); });
+    events.on('jump', sp => { if (this.idx === 1 && this.near() && sp > 2) this.complete(); });
+    this.refresh();
+  },
+  near() { return player.lastHead && player.lastHead.distanceTo(CFG.tutorial) < 45; },
+  refresh() {
+    this.signs.forEach((s, i) => s.draw(i < this.idx ? [this.steps[i][0], 'Done!'] : this.steps[i], i < this.idx));
+    this.board.draw(this.idx >= this.steps.length ? ['All done!', 'You are a natural gorilla.', save.tutorialDone ? 'Reward collected' : ''] : ['Tutorial', `Step ${this.idx + 1} of ${this.steps.length}`, this.steps[this.idx][0]]);
+  },
+  complete() {
+    this.idx++; sfx.done(); this.refresh();
+    if (this.idx >= this.steps.length) {
+      if (!save.tutorialDone) { save.tutorialDone = true; save.bananas += CFG.tutorialReward; saveData(); toast(`Tutorial complete! +${CFG.tutorialReward} bananas`); }
+      else toast('Tutorial complete!');
+      this.refresh();
+    } else toast('Nice! Next: ' + this.steps[this.idx][0]);
+  },
+  update() {
+    if (!this.near() || this.idx >= this.steps.length) return;
+    const h = player.lastHead;
+    const over = (m, sx, sz) => Math.abs(h.x - m.position.x) < sx && Math.abs(h.z - m.position.z) < sz;
+    if (this.idx === 2 && over(this.boxB, 1.6, 1.6) && h.y > 1.2 + CFG.bodyDrop + CFG.headR - 0.05) this.complete();
+    if (this.idx === 3 && over(this.wallB, 3.1, 1.6) && h.y > 5 + CFG.bodyDrop) this.complete();
+    if (this.idx === 4 && toys.some(t => t.pos.distanceTo(t.start) > 2)) this.complete();
+  },
+};
+function goTutorial() {
+  tutorial.idx = 0; tutorial.refresh();
+  for (const t of toys) { t.pos.copy(t.start); t.vel.set(0, 0, 0); }
+  teleport(CFG.tutorial.clone().add(new V3(0, 0, 3)), 0);
+  toast('Welcome to the tutorial! Follow the signs.');
+}
+
+// =====================================================================
+//  Multiplayer: PeerJS (free public signalling) + WebRTC data & voice.
+//  The room creator hosts; everyone sends their pose to the host, which
+//  relays it. Voice is a direct mesh between all players.
+// =====================================================================
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const PUBLIC_SLOTS = 9;
+const cleanName = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) || 'GORILLA';
+const r3 = v => Math.round(v * 1000) / 1000;
+
+let audioListener = null;
+function ensureListener() {
+  if (!audioListener) { audioListener = new THREE.AudioListener(); camera.add(audioListener); }
+  const ctx = THREE.AudioContext.getContext(); if (ctx.state === 'suspended') ctx.resume();
+}
+
+class RemotePlayer {
+  constructor(id, look) {
+    this.id = id; this.look = { name: 'GORILLA', fur: 0, hand: 0, hat: '', face: '', neck: '' };
+    this.body = new GorillaBody(); scene.add(this.body.root);
+    this.hands = [new GorillaHand(true), new GorillaHand(false)]; this.hands.forEach(h => scene.add(h.root));
+    this.arms = [new GorillaArm(scene), new GorillaArm(scene)];
+    this.tagCv = document.createElement('canvas'); this.tagCv.width = 512; this.tagCv.height = 96;
+    this.tagTex = new THREE.CanvasTexture(this.tagCv); this.tagTex.colorSpace = THREE.SRGBColorSpace;
+    this.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tagTex, depthTest: true, toneMapped: false }));
+    this.tag.scale.set(0.6, 0.1125, 1); scene.add(this.tag);
+    this.pose = null; this.cur = null; this.muted = false; this.speaking = false; this.audio = null; this.analyser = null;
+    this.setLook(look || {});
+  }
+  setLook(l) {
+    Object.assign(this.look, l); this.look.name = cleanName(this.look.name);
+    this.body.setLook(this.look);
+    this.hands.forEach(h => h.setFur(this.look.hand | 0)); this.arms.forEach(a => a.setFur(this.look.fur | 0));
+    const c = this.tagCv.getContext('2d'); c.clearRect(0, 0, 512, 96);
+    c.font = `400 54px ${TITLE_FONT}`; const w = Math.min(500, c.measureText(this.look.name).width + 50);
+    c.fillStyle = 'rgba(15,26,20,0.72)'; c.beginPath(); c.roundRect ? c.roundRect(256 - w / 2, 8, w, 80, 24) : c.rect(256 - w / 2, 8, w, 80); c.fill();
+    c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(this.look.name, 256, 50);
+    this.tagTex.needsUpdate = true;
+  }
+  setPose(a) {
+    if (!Array.isArray(a) || a.length < 31) return;
+    const p = {
+      head: new V3(a[0], a[1], a[2]), hq: new Q(a[3], a[4], a[5], a[6]).normalize(),
+      hands: [0, 1].map(i => { const o = 7 + i * 12; return { pos: new V3(a[o], a[o + 1], a[o + 2]), q: new Q(a[o + 3], a[o + 4], a[o + 5], a[o + 6]).normalize(), curls: [a[o + 7], a[o + 8], a[o + 9], a[o + 10]], touch: !!a[o + 11] }; }),
+    };
+    this.pose = p;
+    if (!this.cur) this.cur = { head: p.head.clone(), hq: p.hq.clone(), hands: p.hands.map(h => ({ pos: h.pos.clone(), q: h.q.clone() })) };
+  }
+  attachVoice(stream) {
+    try {
+      ensureListener();
+      const el = new Audio(); el.srcObject = stream; el.muted = true; el.play().catch(() => {}); this.el = el; // Chrome needs this to start the stream
+      this.audio = new THREE.PositionalAudio(audioListener);
+      this.audio.setMediaStreamSource(stream); this.audio.setRefDistance(1.2); this.audio.setRolloffFactor(1.2);
+      this.body.head.add(this.audio);
+      this.analyser = new THREE.AudioAnalyser(this.audio, 32);
+      this.applyVolume();
+    } catch (e) { console.warn('voice attach failed', e); }
+  }
+  applyVolume() { if (this.audio) this.audio.setVolume(this.muted ? 0 : settings.voiceVolume); }
+  update(dt) {
+    if (!this.pose || !this.cur) { this.body.root.visible = false; return; }
+    this.body.root.visible = true;
+    const k = damp(14, dt), c = this.cur, p = this.pose;
+    c.head.lerp(p.head, k); c.hq.slerp(p.hq, k);
+    this.body.root.position.copy(c.head);
+    this.body.head.quaternion.copy(c.hq);
+    const f = new V3(0, 0, -1).applyQuaternion(c.hq), yaw = Math.atan2(-f.x, -f.z);
+    this.body.torso.rotation.set(0, yaw, 0);
+    const b = yawBasis(yaw);
+    this.speaking = !!(this.analyser && !this.muted && this.analyser.getAverageFrequency() > 18);
+    this.body.animate(dt, this.speaking ? 0.5 + 0.5 * Math.sin(performance.now() / 70) : 0);
+    this.tag.position.copy(c.head).add(new V3(0, 0.42, 0));
+    for (let i = 0; i < 2; i++) {
+      const hc = c.hands[i], hp = p.hands[i], hv = this.hands[i];
+      hc.pos.lerp(hp.pos, k); hc.q.slerp(hp.q, k);
+      hv.root.position.copy(hc.pos); hv.root.quaternion.copy(hc.q);
+      hv.setTarget(...hp.curls); hv.update(dt, hp.touch);
+      const side = i === 0 ? -1 : 1;
+      const shoulder = c.head.clone().addScaledVector(b.right, 0.17 * side).add(new V3(0, -0.3, 0));
+      const wrist = new V3(0, 0, 0.05).applyQuaternion(hc.q).add(hc.pos);
+      this.arms[i].update(shoulder, wrist, new V3(0, -0.6, 0).addScaledVector(b.right, 0.5 * side).addScaledVector(b.fwd, -0.4).normalize());
+    }
+  }
+  dispose() {
+    scene.remove(this.body.root, this.tag); this.hands.forEach(h => scene.remove(h.root));
+    this.arms.forEach(a => scene.remove(a.upper, a.fore, a.elbow));
+    if (this.audio) { try { this.audio.disconnect(); } catch (e) {} }
+    if (this.el) { this.el.srcObject = null; }
+  }
+}
+
+const net = {
+  available: typeof window.Peer === 'function',
+  peer: null, isHost: false, inRoom: false, code: '', isPrivate: false, busy: false,
+  status: '', conns: new Map(), players: new Map(), calls: new Map(), mic: null, micState: 'off', sendT: 0,
+  init() {
+    this.status = this.available ? 'Offline · press Play to find a public room' : 'Multiplayer unavailable (could not load PeerJS)';
+  },
+  count() { return this.inRoom ? this.players.size + 1 : 1; },
+  myLook() { return { name: cleanName(save.name), fur: save.fur, hand: save.hand, hat: save.hat, face: save.face, neck: save.neck }; },
+  setStatus(s) { this.status = s; if (menu) menu.dirty = true; updateHud(); },
+  voiceStatus() { return { off: 'voice off', on: settings.micMuted ? 'muted' : 'voice on', blocked: 'mic blocked', asking: 'asking for mic…' }[this.micState] || ''; },
+  playerList() {
+    if (!this.inRoom) return [];
+    const list = [{ id: 'me', look: this.myLook(), self: true }];
+    for (const p of this.players.values()) list.push({ id: p.id, look: p.look, muted: p.muted, speaking: p.speaking });
+    return list;
+  },
+  setMuted(id, m) { const p = this.players.get(id); if (p) { p.muted = m; p.applyVolume(); } },
+  applyVolume() { for (const p of this.players.values()) p.applyVolume(); },
+  applyMic() { if (this.mic) this.mic.getAudioTracks().forEach(t => t.enabled = !settings.micMuted); },
+
+  // ---------------------------------------------------------------- peer plumbing
+  openPeer(id) {
+    return new Promise((res, rej) => {
+      const p = id ? new Peer(id, { debug: 1 }) : new Peer({ debug: 1 });
+      const to = setTimeout(() => { p.destroy(); rej(new Error('timeout')); }, 9000);
+      p.on('open', () => { clearTimeout(to); res(p); });
+      p.on('error', e => { clearTimeout(to); p.destroy(); rej(e); });
+    });
+  },
+  bindPeer(p) {
+    p.removeAllListeners('error');
+    p.on('error', e => { if (e.type === 'peer-unavailable') return; console.warn('peer error', e); });
+    p.on('disconnected', () => { try { p.reconnect(); } catch (e) {} });
+    p.on('call', call => this.answerCall(call));
+    if (this.isHost) p.on('connection', conn => this.hostAccept(conn));
+  },
+  async withBusy(label, fn) {
+    if (!this.available) { toast('Multiplayer is not available here. Open the hosted version of the game.'); return; }
+    if (this.busy) return; this.busy = true; this.setStatus(label);
+    try { await fn(); } catch (e) { console.warn(e); this.setStatus('Could not connect (' + (e.type || e.message || 'error') + ')'); toast('Could not connect. Check your internet and try again.'); }
+    this.busy = false; if (menu) menu.dirty = true;
+  },
+  async leave(silent) {
+    for (const c of this.conns.values()) { try { c.close(); } catch (e) {} }
+    for (const c of this.calls.values()) { try { c.close(); } catch (e) {} }
+    this.conns.clear(); this.calls.clear();
+    for (const p of this.players.values()) p.dispose();
+    this.players.clear();
+    if (this.peer) { try { this.peer.destroy(); } catch (e) {} this.peer = null; }
+    const was = this.inRoom; this.inRoom = false; this.isHost = false; this.code = '';
+    if (!silent) { this.setStatus('Offline · press Play to find a public room'); if (was) toast('Left the room'); }
+  },
+  randomCode() { let s = ''; for (let i = 0; i < 5; i++) s += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]; return s.startsWith('PUBL') ? 'Q' + s.slice(1) : s; },
+
+  // ---------------------------------------------------------------- public API used by the menu
+  joinPublic() {
+    return this.withBusy('Finding a public room…', async () => {
+      await this.leave(true);
+      for (let n = 1; n <= PUBLIC_SLOTS; n++) {
+        const code = 'PUBL' + n;
+        const r = await this.tryJoin(code);
+        if (r === 'ok') return;
+        if (r === 'missing') { if (await this.tryHost(code, false)) return; if (await this.tryJoin(code) === 'ok') return; }
+      }
+      throw new Error('all public rooms are full');
+    });
+  },
+  create(isPrivate) {
+    return this.withBusy('Creating room…', async () => {
+      await this.leave(true);
+      if (isPrivate) { for (let i = 0; i < 4; i++) if (await this.tryHost(this.randomCode(), true)) return; throw new Error('could not create'); }
+      for (let n = 1; n <= PUBLIC_SLOTS; n++) if (await this.tryHost('PUBL' + n, false)) return;
+      throw new Error('all public slots in use');
+    });
+  },
+  joinCode(code) {
+    code = String(code || '').toUpperCase();
+    return this.withBusy('Joining ' + code + '…', async () => {
+      await this.leave(true);
+      const r = await this.tryJoin(code);
+      if (r === 'missing') { this.setStatus('No room with code ' + code); toast('No room found with code ' + code); }
+      else if (r === 'full') { this.setStatus('Room ' + code + ' is full'); toast('That room is full'); }
+      else if (r === 'ok' && menu) menu.show('main');
+    });
+  },
+
+  // ---------------------------------------------------------------- host
+  async tryHost(code, isPrivate) {
+    if (this.peer) { try { this.peer.destroy(); } catch (e) {} this.peer = null; }
+    try { this.isHost = true; this.peer = await this.openPeer(CFG.peerPrefix + code); }
+    catch (e) { this.isHost = false; this.peer = null; if (e.type === 'unavailable-id') return false; throw e; }
+    this.bindPeer(this.peer);
+    this.inRoom = true; this.code = code; this.isPrivate = isPrivate;
+    this.setStatus('Hosting room ' + code);
+    toast((isPrivate ? 'Private' : 'Public') + ' room ' + code + ' ready');
+    this.startVoice();
+    return true;
+  },
+  hostAccept(conn) {
+    conn.on('data', d => this.hostData(conn, d));
+    conn.on('close', () => this.dropPlayer(conn.peer));
+    conn.on('error', () => this.dropPlayer(conn.peer));
+  },
+  hostData(conn, d) {
+    if (!d || typeof d !== 'object') return;
+    if (d.t === 'hello') {
+      if (this.players.size + 1 >= CFG.maxPlayers) { conn.send({ t: 'full' }); setTimeout(() => conn.close(), 300); return; }
+      this.conns.set(conn.peer, conn);
+      const list = [{ id: this.peer.id, look: this.myLook() }].concat([...this.players.values()].map(p => ({ id: p.id, look: p.look })));
+      conn.send({ t: 'welcome', code: this.code, priv: this.isPrivate, players: list });
+      this.addPlayer(conn.peer, d.look);
+      this.broadcast({ t: 'join', id: conn.peer, look: d.look }, conn.peer);
+      toast(cleanName(d.look && d.look.name) + ' joined');
+    } else if (d.t === 's') {
+      const p = this.players.get(conn.peer); if (p) p.setPose(d.p);
+      this.broadcast({ t: 's', id: conn.peer, p: d.p }, conn.peer);
+    } else if (d.t === 'look') {
+      const p = this.players.get(conn.peer); if (p) p.setLook(d.look);
+      this.broadcast({ t: 'look', id: conn.peer, look: d.look }, conn.peer);
+    }
+  },
+  broadcast(msg, except) { for (const [id, c] of this.conns) if (id !== except && c.open) { try { c.send(msg); } catch (e) {} } },
+  dropPlayer(id) {
+    if (!this.players.has(id) && !this.conns.has(id)) return;
+    const p = this.players.get(id); if (p) { toast(p.look.name + ' left'); p.dispose(); }
+    this.players.delete(id); this.conns.delete(id);
+    const call = this.calls.get(id); if (call) { try { call.close(); } catch (e) {} this.calls.delete(id); }
+    if (this.isHost) this.broadcast({ t: 'leave', id });
+    if (menu) menu.dirty = true;
+  },
+
+  // ---------------------------------------------------------------- client
+  async tryJoin(code) {
+    if (!this.peer || this.isHost) { if (this.peer) this.peer.destroy(); this.isHost = false; this.peer = await this.openPeer(); this.bindPeer(this.peer); }
+    return new Promise(res => {
+      let done = false; const finish = r => { if (done) return; done = true; clearTimeout(to); this.peer && this.peer.off('error', onErr); res(r); };
+      const conn = this.peer.connect(CFG.peerPrefix + code, { reliable: true });
+      const onErr = e => { if (e.type === 'peer-unavailable') finish('missing'); };
+      this.peer.on('error', onErr);
+      const to = setTimeout(() => { try { conn.close(); } catch (e) {} finish('missing'); }, 7000);
+      conn.on('open', () => conn.send({ t: 'hello', look: this.myLook() }));
+      conn.on('data', d => {
+        if (!d || typeof d !== 'object') return;
+        if (d.t === 'full') { finish('full'); return; }
+        if (d.t === 'welcome') {
+          this.conns.set(conn.peer, conn); this.inRoom = true; this.code = d.code; this.isPrivate = !!d.priv;
+          for (const p of d.players || []) this.addPlayer(p.id, p.look);
+          this.setStatus('In room ' + this.code); toast('Joined room ' + this.code);
+          this.startVoice(true);
+          finish('ok'); return;
+        }
+        this.clientData(d);
+      });
+      conn.on('close', () => { if (done && this.inRoom && this.conns.get(conn.peer) === conn) { this.leave(true); this.setStatus('The host left, so the room closed'); toast('The room closed (host left)'); } else finish('missing'); });
+    });
+  },
+  clientData(d) {
+    if (d.t === 's') { const p = this.players.get(d.id); if (p) p.setPose(d.p); }
+    else if (d.t === 'join') { if (d.id !== (this.peer && this.peer.id)) { this.addPlayer(d.id, d.look); toast(cleanName(d.look && d.look.name) + ' joined'); } }
+    else if (d.t === 'leave') this.dropPlayer(d.id);
+    else if (d.t === 'look') { const p = this.players.get(d.id); if (p) p.setLook(d.look); }
+  },
+  addPlayer(id, look) {
+    if (!id || (this.peer && id === this.peer.id)) return;
+    if (this.players.has(id)) { this.players.get(id).setLook(look); return; }
+    this.players.set(id, new RemotePlayer(id, look));
+    if (menu) menu.dirty = true;
+  },
+  sendLook() {
+    if (!this.inRoom) return;
+    const msg = this.isHost ? { t: 'look', id: this.peer.id, look: this.myLook() } : { t: 'look', look: this.myLook() };
+    this.broadcast(msg);
+  },
+  poseArray() {
+    const head = player.lastHead || headWorld(), hq = new Q().copy(dolly.quaternion).multiply(player.headLocal.quat);
+    const a = [head.x, head.y, head.z, hq.x, hq.y, hq.z, hq.w];
+    for (const h of player.hands) {
+      const q = h.worldQuat;
+      a.push(h.phys.x, h.phys.y, h.phys.z, q.x, q.y, q.z, q.w, ...h.visual.curl, h.touching ? 1 : 0);
+    }
+    return a.map(r3);
+  },
+  update(dt) {
+    for (const p of this.players.values()) p.update(dt);
+    if (!this.inRoom || player.mode === 'none') return;
+    this.sendT -= dt; if (this.sendT > 0) return; this.sendT = 1 / 15;
+    const pa = this.poseArray();
+    if (this.isHost) this.broadcast({ t: 's', id: this.peer.id, p: pa });
+    else this.broadcast({ t: 's', p: pa });
+  },
+
+  // ---------------------------------------------------------------- voice (mesh of direct calls)
+  async startVoice(callEveryone) {
+    ensureListener();
+    if (!this.mic) {
+      this.micState = 'asking';
+      try { this.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); this.micState = 'on'; }
+      catch (e) { this.micState = 'blocked'; this.mic = THREE.AudioContext.getContext().createMediaStreamDestination().stream; toast('Mic not available — you can still hear others'); }
+      this.applyMic(); if (menu) menu.dirty = true; updateHud();
+    }
+    if (callEveryone) for (const id of this.players.keys()) this.callPeer(id);
+  },
+  callPeer(id) {
+    if (!this.peer || this.calls.has(id) || !this.mic) return;
+    const call = this.peer.call(id, this.mic); if (!call) return;
+    this.calls.set(id, call); this.hookCall(call);
+  },
+  answerCall(call) {
+    if (!this.inRoom) { call.close(); return; }
+    const go = () => { call.answer(this.mic); this.calls.set(call.peer, call); this.hookCall(call); };
+    if (this.mic) go(); else this.startVoice().then(go);
+  },
+  hookCall(call) {
+    call.on('stream', s => { const p = this.players.get(call.peer); if (p && !p.audio) p.attachVoice(s); });
+    call.on('close', () => this.calls.delete(call.peer));
+  },
+};
+
+// =====================================================================
+//  Google-Cardboard-style rendering: each eye is rendered side by side
+//  into an offscreen image, then pre-warped with barrel distortion so
+//  the viewer's lenses straighten it out again. Plus the Cardboard
+//  chrome: white center line, gear (viewer settings) and back button.
+// =====================================================================
+const VIEWERS = [
+  { n: 'Cardboard v1', k1: 0.441, k2: 0.156, fov: 95 },
+  { n: 'Cardboard v2', k1: 0.34, k2: 0.55, fov: 100 },
+  { n: 'Big-lens headset', k1: 0.22, k2: 0.24, fov: 95 },
+  { n: 'No lenses (flat)', k1: 0, k2: 0, fov: 80 },
+];
+const cardboard = {
+  rt: null, quad: null, postScene: new THREE.Scene(), postCam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), size: new THREE.Vector2(),
+  init() {
+    this.mat = new THREE.ShaderMaterial({
+      uniforms: { tSrc: { value: null }, k: { value: new THREE.Vector2() }, aspect: { value: 1 }, norm: { value: 1 } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: `
+        uniform sampler2D tSrc; uniform vec2 k; uniform float aspect; uniform float norm; varying vec2 vUv;
+        void main(){
+          float eye = step(0.5, vUv.x);
+          vec2 e = vec2((vUv.x - 0.5 * eye) * 2.0, vUv.y);          // 0..1 inside this eye
+          vec2 p = e * 2.0 - 1.0; p.x *= aspect;                    // lens-centred, square units
+          float r2 = dot(p, p);
+          vec2 q = p * (1.0 + k.x * r2 + k.y * r2 * r2) / norm;     // barrel pre-warp
+          q.x /= aspect;
+          vec2 s = q * 0.5 + 0.5;
+          float edge = max(abs(s.x - 0.5), abs(s.y - 0.5)) * 2.0;
+          if (edge > 1.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+          gl_FragColor = texture2D(tSrc, vec2(s.x * 0.5 + 0.5 * eye, s.y));
+          gl_FragColor.rgb *= smoothstep(1.0, 0.93, edge);          // soft lens edge
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+      depthTest: false, depthWrite: false,
+    });
+    this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat); this.quad.frustumCulled = false;
+    this.postScene.add(this.quad);
+    $('cbBack').onclick = () => exitGame();
+    $('cbGear').onclick = () => this.openSheet();
+    $('cbDone').onclick = () => { $('cbSheet').style.display = 'none'; };
+    $('cbRetry').onclick = () => { sfx.init(); settings.camHands = true; saveSettings(); camTrack.stop(); camTrack.state = 'off'; syncCamTrack(); };
+    $('cbReady').onclick = () => { sfx.init(); $('cbPlace').style.display = 'none'; recenter(); if (menu.open) menu.place(); };
+  },
+  showChrome(on) { for (const id of ['cbLine', 'cbBack', 'cbGear']) $(id).style.display = on ? 'block' : 'none'; if (on) $('cbGear').style.display = $('cbBack').style.display = 'grid'; },
+  showPlace() { $('cbPlace').style.display = 'grid'; },
+  openSheet() {
+    sfx.init();
+    const box = $('cbOpts'); box.textContent = '';
+    VIEWERS.forEach((v, i) => {
+      const b = document.createElement('button'); b.className = 'btn' + (settings.viewer === i ? ' sel' : ''); b.textContent = v.n;
+      b.onclick = () => { settings.viewer = i; saveSettings(); this.openSheet(); };
+      box.appendChild(b);
+    });
+    const ipd = document.createElement('button'); ipd.className = 'btn alt';
+    ipd.textContent = `Lens distance: ${Math.round(settings.ipd * 1000)} mm (tap to change)`;
+    ipd.onclick = () => { settings.ipd = settings.ipd >= 0.074 ? 0.054 : +(settings.ipd + 0.004).toFixed(3); saveSettings(); this.openSheet(); };
+    box.appendChild(ipd);
+    const rc = document.createElement('button'); rc.className = 'btn alt'; rc.textContent = 'Recenter view';
+    rc.onclick = () => { recenter(); };
+    box.appendChild(rc);
+    $('cbSheet').style.display = 'grid';
+  },
+  render() {
+    const v = VIEWERS[settings.viewer] || VIEWERS[1];
+    const w = innerWidth, h = innerHeight;
+    renderer.getDrawingBufferSize(this.size);
+    const W = Math.max(2, this.size.x | 0), H = Math.max(2, this.size.y | 0);
+    if (!this.rt || this.rt.width !== W || this.rt.height !== H) {
+      if (this.rt) this.rt.dispose();
+      this.rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: settings.quality > 0 ? 4 : 0 });
+    }
+    // eyes
+    if (camera.fov !== v.fov) camera.fov = v.fov;
+    camera.aspect = (w / 2) / h; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+    stereo.eyeSep = settings.ipd; stereo.aspect = 1; stereo.update(camera);
+    const eyePass = (x, cam) => {
+      this.rt.viewport.set(x, 0, W / 2, H); this.rt.scissor.set(x, 0, W / 2, H); this.rt.scissorTest = true;
+      renderer.setRenderTarget(this.rt);          // picks up this eye's viewport + scissor
+      renderer.render(scene, cam);
+    };
+    eyePass(0, stereo.cameraL);
+    eyePass(W / 2, stereo.cameraR);
+    this.rt.viewport.set(0, 0, W, H); this.rt.scissor.set(0, 0, W, H); this.rt.scissorTest = false;
+    renderer.setRenderTarget(null);
+    // lens pre-warp to the screen
+    const aspect = (W / 2) / H;
+    const R2 = aspect * aspect;           // the eye's left/right edge lands exactly on the image edge
+    this.mat.uniforms.tSrc.value = this.rt.texture;
+    this.mat.uniforms.k.value.set(v.k1, v.k2);
+    this.mat.uniforms.aspect.value = aspect;
+    this.mat.uniforms.norm.value = 1 + v.k1 * R2 + v.k2 * R2 * R2;
+    renderer.setViewport(0, 0, w, h);
+    renderer.render(this.postScene, this.postCam);
+  },
+};
+
+// =====================================================================
+//  Settings, start screen and the main loop.
+//  One mode: phone VR (split-screen stereo, head tracked by the phone's
+//  motion sensors) with your real hands tracked by the back camera.
+// =====================================================================
+function applySettings() {
+  applyGraphics();
+  sfx.setVolume(settings.volume);
+  net.applyVolume(); net.applyMic();
+}
+function setMicMuted(m) {
+  settings.micMuted = m; saveSettings(); net.applyMic();
+  toast(m ? 'Mic muted' : 'Mic on');
+}
+function updateHud() { /* no on-screen HUD in phone VR: status lives in the VR menu */ if (menu) menu.dirty = true; }
+let fps = 60;
+
+function showHint(t, ms = 7000) { const h = $('hint'); h.textContent = t; h.style.display = 'block'; clearTimeout(showHint._t); showHint._t = setTimeout(() => h.style.display = 'none', ms); }
+
+function syncCamTrack() {
+  if (player.mode === 'play' && settings.camHands) camTrack.start('environment');
+  else { camTrack.stop(); camTrack.msg = ''; }
+}
+
+async function startGame() {
+  sfx.init(); ensureListener();
+  player.mode = 'play'; player.needsSpawn = true;
+  syncCamTrack();          // camera permission prompt right away, straight from the tap
+  phone.requestGyro();
+  try { if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen(); } catch (e) {}
+  try { if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape'); } catch (e) {}
+  try { if (navigator.wakeLock) await navigator.wakeLock.request('screen'); } catch (e) {}
+  $('touch').style.display = 'block';
+  cardboard.showChrome(true); cardboard.showPlace();
+  showHint('Hold your hands out in front of you and push down to move. Look at your feet and tap to open the menu.', 9000);
+  $('start').style.display = 'none';
+}
+function exitGame() {
+  player.mode = 'none'; camTrack.stop();
+  $('start').style.display = 'grid'; $('touch').style.display = 'none';
+  cardboard.showChrome(false); $('cbPlace').style.display = 'none'; $('cbSheet').style.display = 'none';
+  try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {}
+  if (menu.open) menu.close();
+  resize();
+}
+// leaving fullscreen (back gesture) returns to the start screen
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && player.mode !== 'none' && document.fullscreenEnabled) exitGame(); });
+
+// ------------------------------------------------------------------ boot
+buildWorld();
+tutorial.build();
+createPlayerVisuals();
+menu = new VRMenu();
+cardboard.init();
+phone.init();
+net.init();
+applySettings();
+for (const h of player.hands) h.phys.set(0, 0.3, 0);
+
+$('bPlay').onclick = () => startGame();
+
+(() => {
+  const notes = [];
+  const framed = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+  if (framed) notes.push('<span style="display:block;background:#ffd23f;color:#2a2100;padding:10px 12px;border-radius:12px;font-size:15px"><b>Hand tracking can\'t work here.</b> This preview blocks the camera, so the camera prompt never appears. Upload the game file to GitHub Pages and open your github.io link instead.</span>');
+  else if (location.protocol !== 'https:' && location.hostname !== 'localhost') notes.push('The camera and motion sensors need an https:// address.');
+  if (!net.available) notes.push('Multiplayer library didn\'t load — check your connection.');
+  $('envNote').innerHTML = notes.join('<br>');
+  $('loading').style.display = 'none';
+})();
+
+// banana income while playing
+let bananaT = 0, handHintT = 0;
+const clock = { last: performance.now() };
+renderer.setAnimationLoop(() => {
+  const now = performance.now(), dt = Math.min(0.1, (now - clock.last) / 1000); clock.last = now;
+  fps = lerp(fps, 1 / Math.max(dt, 1e-3), 0.05);
+
+  camTrack.update();
+  if ($('cbPlace').style.display === 'grid') { camTrack.drawPreview($('cbCam')); $('cbStatus').textContent = camTrack.statusText(); }
+  if (player.mode === 'play') {
+    phone.read(dt);
+    camera.position.copy(player.headLocal.pos); camera.quaternion.copy(player.headLocal.quat);
+  }
+  dolly.updateMatrixWorld(true);
+
+  if (player.mode === 'play') {
+    if (player.needsSpawn) { player.needsSpawn = false; teleport(CFG.spawn, 0); menu.show('main'); }
+    stepLocomotion(dt);
+    updateSelfVisuals(dt);
+    bananaT += dt;
+    if (bananaT > CFG.secPerBanana) { bananaT = 0; save.bananas += 1; saveData(); }
+    // nudge the player if the camera hasn't seen a hand for a while
+    if (camTrack.on && !camTrack.visible(0) && !camTrack.visible(1)) {
+      handHintT += dt;
+      if (handHintT > 6) { handHintT = -20; toast('Hold your hands out in front of the camera'); }
+    } else if (handHintT > 0) handHintT = 0;
+  } else {
+    // attract view behind the start card
+    const a = now / 9000;
+    camera.position.set(Math.sin(a) * 4, 1.6, Math.cos(a) * 4); camera.lookAt(0, 0.6, 0);
+  }
+
+  updateToys(dt);
+  tutorial.update();
+  net.update(dt);
+  menu.update(dt);
+
+  // keep the sun's shadow box and the sky around the player
+  const focus = player.lastHead || CFG.spawn;
+  sun.position.copy(focus).addScaledVector(sunDir, 60); sun.target.position.copy(focus);
+  sky.position.set(focus.x, 0, focus.z);
+
+  if (player.mode === 'play') {
+    menu.reticle.visible = true;
+    cardboard.render();
+  } else {
+    if (camera.fov !== 75) { camera.fov = 75; camera.updateProjectionMatrix(); }
+    if (camera.aspect !== innerWidth / innerHeight) { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+    renderer.render(scene, camera);
+  }
+});
+</script>
+</body>
+</html>
